@@ -220,7 +220,7 @@ class Settings(BaseSettings):
     book_upload_dir: Path = PROJECT_ROOT / "data" / "books"
     #: Computed question figures (SVG files); the database stores only their keys (ADR-080).
     figure_dir: Path = PROJECT_ROOT / "data" / "figures"
-    max_book_upload_mb: int = Field(default=100, gt=0)
+    max_book_upload_mb: int = Field(default=200, gt=0)
     #: Which parser turns an upload into chunks (``app.ingestion.parsing``): ``auto`` uses
     #: Docling when the ``parse`` extra is installed, else page-text chunks.
     book_parser: Literal["auto", "docling", "pages"] = "auto"

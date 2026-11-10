@@ -51,6 +51,9 @@ export function PromptText({
     <div
       className={cn(
         "space-y-3 text-foreground leading-7",
+        // Keep a paragraph's own line breaks and spacing: a model that lists code lines without
+        // a fence would otherwise have them run together into one line.
+        "[&_li]:whitespace-pre-line [&_p]:whitespace-pre-wrap",
         "[&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-px [&_code]:font-mono [&_code]:text-[0.88em]",
         "[&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:border [&_pre]:border-border [&_pre]:bg-muted/40 [&_pre]:px-3 [&_pre]:py-2.5 [&_pre]:leading-6",
         "[&_pre_code]:bg-transparent [&_pre_code]:p-0",

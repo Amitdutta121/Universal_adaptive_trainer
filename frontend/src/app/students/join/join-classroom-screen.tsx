@@ -186,11 +186,11 @@ export function JoinClassroomScreen() {
     <>
       {/* No sidebar trigger (students have no console nav) and no taxonomy
           selector (a professor-only control with no meaning here -- and it
-          can change the app's active curriculum, so it must never appear on
+          can change the app's active syllabus, so it must never appear on
           a page a student can reach). */}
       <PageHeader
         title="Join classroom"
-        summary="Start — or pick up — an adaptive training session from this classroom snapshot."
+        summary="Start — or resume — an adaptive training session from this classroom."
         showSidebarTrigger={false}
         showTaxonomySelector={false}
       />

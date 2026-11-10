@@ -151,6 +151,17 @@ def test_setting_the_subject_the_course_already_has_changes_nothing(db) -> None:
     assert settings.subject == "intro_python"
 
 
+def test_set_course_subject_accepts_the_subject_label(db) -> None:
+    # The prompt names subjects by label, so the model sometimes passes the label as the id.
+    course_id = _course()
+    call = ("set_course_subject", {"subject": "Intro programming (Python)"})
+
+    settings = result_of(run(call, course_id=course_id).all_messages(), "set_course_subject")
+
+    assert settings.subject == "intro_python"
+    assert _course_row(course_id).subject == "intro_python"
+
+
 def test_subject_options_say_which_subjects_ship_styles(db) -> None:
     options = result_of(run(("subject_options", {})).all_messages(), "subject_options")
     by_id = {subject["id"]: subject for subject in options.subjects}
@@ -170,6 +181,9 @@ def test_course_overview_reports_the_subject_and_style_count(db) -> None:
         0,
     )
     assert overview.subject_name.startswith("Not set")
+    # A new course: no step done, so the next one is its material.
+    assert not any(overview.setup.values())
+    assert overview.next_setup_step == "materials"
 
 
 # -- Drafting a style --------------------------------------------------------------------------
@@ -292,6 +306,51 @@ def test_read_material_cannot_read_another_courses_book(db) -> None:
         "read_material",
     )
     assert refusal.error
+
+
+def test_search_material_returns_the_matching_passages_of_the_course(db) -> None:
+    import book_documents as docs
+    from test_chunk_retrieval import KeywordEmbedder
+
+    course_id = _course("custom", ["multiple_choice"])
+    with get_session_factory()() as session:
+        docs.chunked_book(session, docs.think_python(), course_id=course_id)
+        session.commit()
+
+    hits = result_of(
+        run(
+            ("search_material", {"query": "interpreter", "top_k": 2}),
+            course_id=course_id,
+            embedder=KeywordEmbedder,
+        ).all_messages(),
+        "search_material",
+    )
+
+    assert 0 < len(hits.passages) <= 2
+    best = hits.passages[0]
+    assert "interpreter" in best.text.lower()
+    assert best.section and best.book_title
+
+
+def test_search_material_never_searches_another_courses_books(db) -> None:
+    import book_documents as docs
+    from test_chunk_retrieval import KeywordEmbedder
+
+    mine, other = _course(), _course()
+    with get_session_factory()() as session:
+        docs.chunked_book(session, docs.think_python(), course_id=other)
+        session.commit()
+
+    hits = result_of(
+        run(
+            ("search_material", {"query": "interpreter"}),
+            course_id=mine,
+            embedder=KeywordEmbedder,
+        ).all_messages(),
+        "search_material",
+    )
+
+    assert hits.passages == []
 
 
 def test_the_agent_is_told_not_to_assume_a_subject() -> None:

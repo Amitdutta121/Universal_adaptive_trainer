@@ -56,7 +56,7 @@ export function SubtopicDetailScreen({ subtopicId }: { subtopicId: number }) {
         <PageHeader title="Subtopic" />
         <QueryError error={error} />
         <CourseLink href="/curriculum" className="text-muted-foreground text-sm hover:underline">
-          ← All curriculum versions
+          ← All syllabus versions
         </CourseLink>
       </>
     );
@@ -115,7 +115,7 @@ export function SubtopicDetailScreen({ subtopicId }: { subtopicId: number }) {
         className="flex w-fit items-center gap-1 text-muted-foreground text-sm hover:underline"
       >
         <ArrowLeft className="size-3" />
-        Back to the curriculum version
+        Back to the syllabus version
       </CourseLink>
 
       <Card>
@@ -148,7 +148,7 @@ export function SubtopicDetailScreen({ subtopicId }: { subtopicId: number }) {
           <p className="text-muted-foreground text-sm">{stableIdMeaning(fromUpload)}</p>
           {fromUpload ? (
             <p className="text-muted-foreground text-sm">
-              This subtopic comes from an uploaded curriculum. It carries no textbook evidence,
+              This subtopic comes from an uploaded syllabus. It carries no textbook evidence,
               grouping rationale or model metadata, by design.
             </p>
           ) : null}

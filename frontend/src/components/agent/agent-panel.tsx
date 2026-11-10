@@ -95,7 +95,7 @@ export const CHAT_LABELS = {
   // Also the "+" menu's attach item, which CopilotKit adds first.
   chatInputToolbarAddButtonLabel: "Attach files",
   welcomeMessageText:
-    "Tell me what you teach and to whom, and I'll set the course up: subject, curriculum, question styles and tutorial recipes. Drop your material here or attach it with +. Anything that saves or spends waits for your Approve.",
+    "Tell me what you teach and to whom, and I'll set the course up: subject, syllabus, question styles and tutorial recipes. Drop your material here or attach it with +. Anything that saves or spends waits for your Approve.",
   chatDisclaimerText: "",
 };
 

@@ -98,9 +98,9 @@ describe("DesignCard", () => {
     expect(screen.queryByRole("button", { name: /Approve design/ })).toBeNull();
   });
 
-  it("shows the curriculum, the styles and the recipes as three cards", () => {
+  it("shows the syllabus, the styles and the recipes as three cards", () => {
     render(<DesignCard design={DESIGN} ask={null} />);
-    for (const title of ["Curriculum", "Question styles", "Tutorial recipes"]) {
+    for (const title of ["Syllabus", "Question styles", "Tutorial recipes"]) {
       expect(screen.getByRole("heading", { level: 3, name: title })).toBeTruthy();
     }
   });

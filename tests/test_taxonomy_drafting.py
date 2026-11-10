@@ -168,3 +168,10 @@ def test_out_of_scope_parts_come_back_with_the_draft(client: TestClient, drafter
     )
     assert response.status_code == 200, response.text
     assert response.json()["out_of_scope"] == ["Lab safety demo"]
+
+
+def test_a_brief_refuses_fewer_subtopics_in_all_than_topics() -> None:
+    # subtopic_count is a total; "16 topics, 2 subtopics" (read as per topic) drafts nothing.
+    with pytest.raises(ValueError, match="total across all topics"):
+        DraftBrief(title="T", description="d", topic_count=16, subtopic_count=2)
+    assert DraftBrief(title="T", description="d", topic_count=4, subtopic_count=12)

@@ -24,7 +24,8 @@ needs to answer it. Any code you show -- in the prompt, an option, or a snippet 
 must behave exactly as the question and its answer claim: code meant to run must
 run, and code meant to fail must fail in the way the answer says. If code reads
 input, state the exact text the user types; do not replace the input call with a
-fixed value.
+fixed value. When the question type has a `code` field, the student sees that code
+under the prompt: put the code only there and never repeat it in the prompt.
 {runtime_libraries()}
 Return only the requested structured fields; ensure the reference answer,
 explanation, and any tests agree with the question."""

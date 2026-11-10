@@ -3060,7 +3060,7 @@ it leaves out. The boundary moves by itself when a question type or renderer shi
 
 ## ADR-078 — A course is set up through one design the professor reviews and revises in chat
 
-**Status:** accepted, implemented.
+**Status:** accepted, implemented. Superseded in part by ADR-081 (style drafts and generation).
 
 **Context.** Asked to set up a course from a syllabus, the agent asked to approve a curriculum
 shown only as topic headings, listed the app's question types and a subject's unrelated
@@ -3162,3 +3162,52 @@ and plots. A prototype (`/experiments/figure-questions`) showed the student side
 questions, which now read the figure as text. Judges still cannot see pictures; a vision-model
 judge is the follow-up if the cross-subject eval shows misdrawn figures passing. Figures from the
 course book and answers given by drawing on a figure stay out of scope.
+
+---
+
+## ADR-081 — Approving a course design saves styles and starts the first questions
+
+**Status:** accepted. Supersedes ADR-078's "new styles are drafted but not saved" and the follow-up
+`save_style` / `plan_generation` / `run_generation` loop after design approval.
+
+**Context.** After Approve design, the chat asked the professor to review each new style's
+examples again and to price a generation run, while Course setup stayed on curriculum /
+question types. The professor had already accepted those styles and recipes on the design card;
+a second round of approvals and a long wait with no checklist movement felt like setup was not
+done.
+
+**Decision.** The design card's **Approve design** (or the professor saying so) is the only
+gate. `approve_course_design` is not approval-gated: when the agent calls it, it runs at once —
+drafts and saves each new question style (same checks as `save_style`), drafts and saves each
+new recipe and approves them for the new curriculum (unchanged), imports the curriculum, and
+builds a question setup from the design's per-subtopic style assignments with default cell
+targets (no extra suggester call). Round 1 starts in the background only when imported
+material clears a character threshold (`MIN_MATERIAL_CHARS`): a short syllabus alone is not
+enough. The result's `material` reports counts and, when not ready, a `need` line the agent
+must tell the professor, asking them to upload a textbook, slides or lecture video; generation
+is then started later with priced `plan_generation` / `run_generation`. Failed drafts are
+reported with `problem` and skipped; the rest of the design is saved. No second Approve/Reject
+card, and no `save_style` loop for that design. Course setup then shows curriculum, question
+types and tutorials done; review waits on material and the first questions.
+
+**Consequences.** Design approval may spend generation credit without a separate spending card
+when material is already rich enough. Default cell targets replace a per-approve
+`suggest_setup` call. Style example cards no longer appear after a design approve.
+
+---
+
+## ADR-082 — The course assistant can search the open web
+
+**Status:** accepted.
+
+**Context.** After a design is approved, questions wait on enough imported material. Professors
+often have only a syllabus and ask the assistant to find readings. The agent could invent URLs
+or tell them to leave the chat.
+
+**Decision.** `search_web` is an ungated agent tool (`app/web_search.py`) that queries DuckDuckGo
+HTML over ``httpx`` and returns titles, URLs and snippets. It does not import pages into the
+course: the professor still attaches a file or uses `import_material` for YouTube. The agent
+instructions tell it to offer a search when material is short, and never to invent links.
+
+**Consequences.** Search quality depends on DuckDuckGo's HTML; a provider API can replace the
+backend later behind the same tool. No API key is required for local use.

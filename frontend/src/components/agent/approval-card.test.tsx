@@ -21,7 +21,7 @@ describe("ApprovalCardView", () => {
     const onDecide = vi.fn();
     render(<ApprovalCardView call={CURRICULUM} onDecide={onDecide} />);
 
-    expect(screen.getByText('Save the curriculum "Intro Python"')).toBeInTheDocument();
+    expect(screen.getByText('Save the syllabus "Intro Python"')).toBeInTheDocument();
     expect(screen.getByText("Loops (2 subtopics)")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /approve/i }));
 
@@ -57,9 +57,11 @@ describe("describeCall", () => {
     expect(title).toBe('Add the style "Predict my output"');
   });
 
-  it("names the curriculum version a publish freezes", () => {
-    const { lines } = describeCall({ name: "publish_set", args: { curriculum_version_id: 7 } });
-    expect(lines[0]).toContain("curriculum version 7");
+  it("asks only to publish the course", () => {
+    expect(describeCall({ name: "publish_set", args: { curriculum_version_id: 7 } })).toEqual({
+      title: "Publish the course",
+      lines: [],
+    });
   });
 
   it("names a recipe from its YAML and says students wait for approval", () => {
@@ -141,10 +143,11 @@ describe("findCall", () => {
     expect(call?.args.design).toEqual(design);
     const { title, lines } = describeCall(call as NonNullable<typeof call>);
     expect(title).toBe('Save the course design "AI in Games"');
-    expect(lines).toContain("New question style: Trace A* by hand (you review its examples next)");
+    expect(lines).toContain("New question style: Trace A* by hand");
     expect(lines).toContain("New tutorial recipe: State machine diagram");
     expect(lines.join(" ")).not.toContain("Pick the right search");
     expect(lines.join(" ")).toContain("about 2 model calls");
+    expect(lines.join(" ")).toContain("enough course material");
   });
 
   it("shows a drafted style's examples on its save_style card", () => {

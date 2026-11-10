@@ -267,15 +267,29 @@ def test_the_agent_is_told_to_plan_with_the_step_tools_and_show_the_card() -> No
     for name in ("design_curriculum", "suggest_styles", "suggest_recipes", "show_design"):
         assert name in INSTRUCTIONS
     assert "rarely accept the first design" in INSTRUCTIONS
-    assert "repeat the card in text" in INSTRUCTIONS
+    assert "never describe the design or ask for approval in text" in INSTRUCTIONS
+    assert "never use propose_curriculum or approve_curriculum" in INSTRUCTIONS
+    assert "never invent, guess or" in INSTRUCTIONS
+    assert "link to share with your students" in INSTRUCTIONS
+    assert "One approved question is enough to publish" in INSTRUCTIONS
 
 
 # -- Approving a design in one step -------------------------------------------------------------
 
 
-def test_approving_a_design_saves_curriculum_and_recipes_and_drafts_styles(db, monkeypatch) -> None:
+class RecordingQueue:
+    """Records submitted work without running it."""
+
+    def __init__(self) -> None:
+        self.submitted: list[str] = []
+
+    def submit(self, func, /, *args, **kwargs) -> None:
+        self.submitted.append(func.__name__)
+
+
+def test_approving_a_design_saves_styles_recipes_and_starts_generation(db, monkeypatch) -> None:
     from app.course_design import approve
-    from app.persistence.models import TutorialRecipeDecisionRow
+    from app.persistence.models import QuestionSetupRow, TutorialRecipeDecisionRow
     from app.styles.drafting import StyleDraftResult
     from app.styles.library import styles_for
     from app.styles.loader import parse_style_text
@@ -301,38 +315,43 @@ def test_approving_a_design_saves_curriculum_and_recipes_and_drafts_styles(db, m
 
     monkeypatch.setattr(approve.style_drafting, "draft_style", fake_draft_style)
     recipe_client = QueuedClient(RECIPE_DRAFT)
+    queue = RecordingQueue()
 
     approved = approve.approve_design(
         design,
         session_factory=factory,
         style_client=QueuedClient(),
         recipe_client=recipe_client,
+        queue=queue,
     )
 
-    # The new style was drafted from what the professor saw, but not saved: it is offered for
-    # review with its examples. The existing one is reused.
+    # The new style was drafted from what the professor saw and saved; the existing one is reused.
     assert asked == ["Trace the search: Give the visit order. Question type: output_prediction."]
-    assert [(s.name, s.id, s.new) for s in approved.styles] == [
-        ("Pick the right search", "py.concept_check", False),
-        ("Trace the search", None, True),
+    assert [(s.name, s.id, s.new, s.problem) for s in approved.styles] == [
+        ("Pick the right search", "py.concept_check", False, None),
+        ("Trace the search", "py.trace_search", True, None),
     ]
-    (offered,) = approved.style_drafts
-    assert offered.style_id == "py.trace_search" and offered.style["examples"]
+    assert approved.style_drafts == []
     with factory() as session:
         saved = styles_for(session, profile_for_course_id(session, course_id))
-        assert "py.trace_search" not in {s.id for s in saved}
+        assert "py.trace_search" in {s.id for s in saved}
     assert "Step-through grid" in recipe_client.calls[0]["prompt"]
     assert [(r.id, r.new, r.problem) for r in approved.recipes] == [
         ("py.worked", False, None),
         ("exp.analogy_card", True, None),
     ]
-    # Every subtopic carries its saved and pending style ids, under its saved subtopic id.
+    # Every subtopic carries its saved style ids; nothing is left pending for a second approval.
     assert [
         (s.name, s.style_ids, s.pending_style_ids, s.recipe_ids) for s in approved.subtopics
     ] == [
-        ("Breadth-first search", [], ["py.trace_search"], ["exp.analogy_card"]),
-        ("A* search", ["py.concept_check"], ["py.trace_search"], ["exp.analogy_card", "py.worked"]),
-        ("Finite state machines", [], ["py.trace_search"], ["exp.analogy_card"]),
+        ("Breadth-first search", ["py.trace_search"], [], ["exp.analogy_card"]),
+        (
+            "A* search",
+            ["py.trace_search", "py.concept_check"],
+            [],
+            ["exp.analogy_card", "py.worked"],
+        ),
+        ("Finite state machines", ["py.trace_search"], [], ["exp.analogy_card"]),
     ]
     # Both the reused and the new recipe are approved for the new curriculum.
     with factory() as session:
@@ -342,9 +361,20 @@ def test_approving_a_design_saves_curriculum_and_recipes_and_drafts_styles(db, m
         }
         version = approved.curriculum_version_id
         assert decisions == {(version, "exp.analogy_card", True), (version, "py.worked", True)}
+        setup = session.get(QuestionSetupRow, approved.setup_id)
+        assert setup is not None and setup.curriculum_version_id == version
+        assert "py.trace_search" in {
+            sid for ids in setup.approved_styles.values() for sid in ids
+        }
+    # No imported textbook text yet: design is saved, generation waits for material.
+    assert approved.generation_round_id is None
+    assert queue.submitted == []
+    assert approved.material.ready is False
+    assert approved.material.need is not None
+    assert "syllabus" in approved.material.need.lower()
 
 
-def test_a_new_style_whose_draft_fails_is_reported_not_offered(db, monkeypatch) -> None:
+def test_a_new_style_whose_draft_fails_is_reported_not_saved(db, monkeypatch) -> None:
     from app.course_design import approve
     from app.styles.drafting import StyleDraftResult
     from tests.test_experimental_recipes import DRAFT as RECIPE_DRAFT
@@ -367,6 +397,7 @@ def test_a_new_style_whose_draft_fails_is_reported_not_offered(db, monkeypatch) 
         session_factory=factory,
         style_client=QueuedClient(),
         recipe_client=QueuedClient(RECIPE_DRAFT),
+        queue=RecordingQueue(),
     )
 
     failed = next(s for s in approved.styles if s.new)
@@ -375,11 +406,69 @@ def test_a_new_style_whose_draft_fails_is_reported_not_offered(db, monkeypatch) 
     # The curriculum is still saved; subtopics keep only the styles that exist.
     assert approved.subtopics[1].style_ids == ["py.concept_check"]
     assert approved.subtopics[0].pending_style_ids == []
+    assert approved.setup_id is not None
+    assert approved.generation_round_id is None
+    assert approved.material.ready is False
 
 
-def test_approving_a_design_waits_for_the_professor() -> None:
+def test_approving_a_design_starts_generation_when_material_is_ready(db, monkeypatch) -> None:
+    from app.course_design import approve
+    from app.persistence.models import BookRow, ChunkRow
+    from app.persistence.repositories import BookRepository, ChunkRepository
+    from app.styles.drafting import StyleDraftResult
+    from app.styles.loader import parse_style_text
+    from tests.test_course_styles import _style_yaml
+    from tests.test_experimental_recipes import DRAFT as RECIPE_DRAFT
+
+    factory = get_session_factory()
+    with factory() as session:
+        course = CourseRow(name="Game AI", subject="intro_python", owner_id=PROFESSOR_ID)
+        session.add(course)
+        session.commit()
+        course_id = course.id
+        book = BookRepository(session).add(
+            BookRow(
+                title="Search textbook",
+                original_filename="search.pdf",
+                course_id=course_id,
+            )
+        )
+        ChunkRepository(session).add_version(
+            book,
+            [ChunkRow(text="x" * (approve.MIN_MATERIAL_CHARS + 100), page_start=1, page_end=1)],
+        )
+        session.commit()
+    design, _, _ = _design(course_id=course_id)
+    text = _style_yaml("py.trace_search")
+    monkeypatch.setattr(
+        approve.style_drafting,
+        "draft_style",
+        lambda *a, **k: StyleDraftResult(
+            yaml=text,
+            problems=[],
+            style=parse_style_text(text, "intro_python", source="t"),
+        ),
+    )
+    queue = RecordingQueue()
+    approved = approve.approve_design(
+        design,
+        session_factory=factory,
+        style_client=QueuedClient(),
+        recipe_client=QueuedClient(RECIPE_DRAFT),
+        queue=queue,
+    )
+    assert approved.material.ready is True
+    assert approved.generation_round_id is not None
+    assert queue.submitted == ["run_round"]
+
+
+def test_approving_a_design_runs_without_a_second_approval_card() -> None:
     from app.agent.agent import INSTRUCTIONS
     from app.agent.approvals import APPROVAL_REQUIRED
 
-    assert {"approve_course_design", "save_style"} <= APPROVAL_REQUIRED
-    assert "save_style once for every entry of style_drafts" in INSTRUCTIONS
+    assert "approve_course_design" not in APPROVAL_REQUIRED
+    assert "save_style" in APPROVAL_REQUIRED
+    assert "no second approval card" in INSTRUCTIONS
+    assert "material.ready" in INSTRUCTIONS
+    assert "search_web" in INSTRUCTIONS
+    assert "syllabus alone is not" in INSTRUCTIONS

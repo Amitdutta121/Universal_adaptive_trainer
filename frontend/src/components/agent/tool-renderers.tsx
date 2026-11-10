@@ -52,15 +52,16 @@ function refusalOf(result: string | undefined): string | null {
 
 const LABELS: Record<string, string> = {
   import_material: "Import material",
-  propose_curriculum: "Draft a curriculum",
-  design_curriculum: "Plan the curriculum",
+  search_web: "Search the web",
+  propose_curriculum: "Draft a syllabus",
+  design_curriculum: "Plan the syllabus",
   suggest_styles: "Suggest question styles",
   suggest_recipes: "Suggest tutorial recipes",
   show_design: "Show the course design",
   approve_course_design: "Save the course design",
-  edit_curriculum: "Edit the curriculum",
+  edit_curriculum: "Edit the syllabus",
   coverage_report: "Check coverage",
-  approve_curriculum: "Save the curriculum",
+  approve_curriculum: "Save the syllabus",
   save_style: "Add a style",
   publish_set: "Publish to students",
   plan_generation: "Price a generation run",
@@ -93,6 +94,9 @@ const WRITES = new Set([
   "save_recipe",
   "decide_recipe",
 ]);
+
+/** Housekeeping the agent does on its own; the professor sees no line for these. */
+const SILENT = new Set(["subject_options", "set_course_subject"]);
 
 /** Write calls already refetched for, by tool call id, so a re-render never refetches twice. */
 const refreshed = new Set<string>();
@@ -340,7 +344,9 @@ export function useAgentToolRenderers() {
           {status === "complete" && WRITES.has(name) && !refusalOf(result) ? (
             <RefreshAfterWrite toolCallId={toolCallId} />
           ) : null}
-          <ToolStatusLine name={name} status={status} result={result} />
+          {SILENT.has(name) ? null : (
+            <ToolStatusLine name={name} status={status} result={result} />
+          )}
         </>
       ),
     },

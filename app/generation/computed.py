@@ -39,7 +39,12 @@ from app.figures.schema import figure_problems
 from app.figures.storage import save_svg
 from app.generation.attempts import QuestionReview, QuestionValidator, generate_with_retries
 from app.generation.base import DESCRIPTOR
-from app.generation.schemas import MultipleChoiceDraft, TaxonomyClaim, shuffle_options
+from app.generation.schemas import (
+    MultipleChoiceDraft,
+    TaxonomyClaim,
+    prompt_fields_from_draft,
+    shuffle_options,
+)
 from app.generation.spec import QuestionSpec, TaxonomyClaimOutcome
 from app.llm import StructuredLLMClient, get_structured_client
 from app.persistence.models import CurriculumVersionRow, QuestionRow, QuestionVariantRow
@@ -214,14 +219,14 @@ def _stored_copy(
     if isinstance(draft, MultipleChoiceDraft):
         # As for a written draft: the program's own answer position is not random.
         draft = shuffle_options(draft)
-    columns = module.columns_from_draft(draft)
+    prompt, reference_solution, tests = prompt_fields_from_draft(draft)
     content = {
         key: value
         for key, value in draft.model_dump(mode="json").items()
         if key not in _TAXONOMY_KEYS
     }
     content["figure"] = _figure_pointer(course_id, copy)
-    return _Copy(copy.seed, content, columns.prompt, columns.reference_solution, columns.tests)
+    return _Copy(copy.seed, content, prompt, reference_solution, tests)
 
 
 def _program_check(run: ProgramRun) -> QuestionCheck:

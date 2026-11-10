@@ -120,6 +120,11 @@ def _count(session: Session, stmt: Select[tuple[int]]) -> int:
     return session.scalar(stmt) or 0
 
 
+def course_progress(session: Session, course: CourseRow) -> CourseProgress:
+    """One course's progress and setup steps, as the course list shows them."""
+    return _progress(session, course, None)
+
+
 def _progress(session: Session, course: CourseRow, owner_email: str | None) -> CourseProgress:
     course_id = course.id
     version_ids = select(CurriculumVersionRow.id).where(CurriculumVersionRow.course_id == course_id)

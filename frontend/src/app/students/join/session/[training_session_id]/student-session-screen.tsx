@@ -970,7 +970,7 @@ export function StudentSessionScreen({ trainingSessionId }: { trainingSessionId:
                 <AlertCircle />
                 <AlertTitle>
                   {unavailable.code === "curriculum_completed"
-                    ? "Curriculum completed"
+                    ? "Syllabus completed"
                     : "Waiting for more questions"}
                 </AlertTitle>
                 <AlertDescription>
@@ -1034,15 +1034,6 @@ export function StudentSessionScreen({ trainingSessionId }: { trainingSessionId:
                         className="rounded-full bg-amber-50 px-3 py-1 text-amber-900"
                       >
                         Resumed
-                      </Badge>
-                    ) : null}
-                    {openQuestion.live ? (
-                      <Badge
-                        variant="outline"
-                        className="rounded-full bg-sky-50 px-3 py-1 text-sky-900"
-                      >
-                        <Sparkles className="size-3.5" />
-                        Made for you
                       </Badge>
                     ) : null}
                   </div>

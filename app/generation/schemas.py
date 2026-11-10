@@ -240,12 +240,43 @@ class CodingDraft(TaxonomyClaim):
     explanation: str = Field(min_length=1)
 
 
+_FENCE = re.compile(r"\n*```[^\n`]*\n(.*?)\n?```\n*", re.DOTALL)
+
+
+def _code_lines(text: str) -> list[str]:
+    """``text``'s code lines with all whitespace removed, blank and comment-only lines dropped.
+
+    Models re-indent (or flatten) code and add a heading comment when they paste it into a
+    prompt; neither makes it different code.
+    """
+    lines = ("".join(line.split()) for line in text.splitlines())
+    return [line for line in lines if line and not line.startswith(("#", "//"))]
+
+
+def drop_repeated_code(prompt: str, code: object) -> str:
+    """``prompt`` without any code block that repeats ``code``.
+
+    A type with a ``code`` field shows that code under the prompt itself, so a model that also
+    pastes it into the prompt shows the student the same code twice. Blocks with other code
+    are kept.
+    """
+    if not isinstance(code, str) or not code.strip() or "```" not in prompt:
+        return prompt
+    target = _code_lines(code)
+    kept = _FENCE.sub(lambda m: "\n\n" if _code_lines(m.group(1)) == target else m.group(0), prompt)
+    return kept.strip() or prompt
+
+
 def prompt_fields_from_draft(draft: BaseModel) -> tuple[str, str | None, str | None]:
-    """Map a validated draft into legacy prompt columns for edit/review invariants."""
+    """Map a validated draft into legacy prompt columns for edit/review invariants.
+
+    Every question type's prompt column comes through here, written or computed.
+    """
     from app.question_types import type_for_draft
 
     columns = type_for_draft(draft).columns_from_draft(draft)
-    return columns.prompt, columns.reference_solution, columns.tests
+    prompt = drop_repeated_code(columns.prompt, getattr(draft, "code", None))
+    return prompt, columns.reference_solution, columns.tests
 
 
 def build_content(

@@ -283,7 +283,7 @@ const columns: ColumnDef<QuestionSummary>[] = [
   },
   {
     accessorKey: "curriculum_version_id",
-    header: ({ column }) => <SortableHeader column={column} label="Curriculum" />,
+    header: ({ column }) => <SortableHeader column={column} label="Syllabus" />,
     cell: ({ row }) => textOrDash(row.original.curriculum_version_id),
   },
   {

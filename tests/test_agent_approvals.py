@@ -410,7 +410,6 @@ def test_approval_card_arguments_are_the_wire_shape() -> None:
     }
     assert properties == {
         "approve_curriculum": ["schema_version", "label", "topics"],
-        "approve_course_design": ["design_id"],
         "edit_curriculum": ["version_id", "update"],
         "save_style": ["yaml"],
         "publish_set": ["curriculum_version_id"],

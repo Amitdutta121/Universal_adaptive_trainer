@@ -37,6 +37,10 @@ const nextConfig: NextConfig = {
     // dozen-plus gaps easily exceeds 30s even though the backend keeps working
     // and the request eventually succeeds server-side.
     proxyTimeout: 600_000,
+    // Chat/book uploads go through the /api rewrite. Next buffers the body and
+    // defaults to 10 MB; past that it truncates and the POST never finishes
+    // cleanly. Match MAX_BOOK_UPLOAD_MB (200).
+    proxyClientMaxBodySize: "200mb",
   },
 };
 

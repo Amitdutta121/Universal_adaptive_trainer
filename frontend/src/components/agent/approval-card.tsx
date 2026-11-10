@@ -51,8 +51,8 @@ export function describeCall(call: PendingCall): { title: string; lines: string[
       // The document's own fields: Pydantic AI flattens a tool whose only parameter is a model.
       const document = args as { label?: string; topics?: unknown };
       return {
-        title: `Save the curriculum "${document.label ?? "Untitled"}"`,
-        lines: ["It becomes this course's approved curriculum.", ...topicLines(document.topics)],
+        title: `Save the syllabus "${document.label ?? "Untitled"}"`,
+        lines: ["It becomes this course's approved syllabus.", ...topicLines(document.topics)],
       };
     }
     case "approve_course_design": {
@@ -60,7 +60,9 @@ export function describeCall(call: PendingCall): { title: string; lines: string[
       if (!design) {
         return {
           title: "Save the course design",
-          lines: ["Saves the curriculum and makes its new styles and recipes."],
+          lines: [
+            "Saves the syllabus, styles and recipes. Questions start writing only when there is enough course material.",
+          ],
         };
       }
       const newStyles = (design.styles ?? []).filter((s) => s.new);
@@ -69,20 +71,20 @@ export function describeCall(call: PendingCall): { title: string; lines: string[
       return {
         title: `Save the course design "${design.title ?? "Untitled"}"`,
         lines: [
-          `${design.topic_count ?? 0} topics · ${design.subtopic_count ?? 0} subtopics become this course's approved curriculum.`,
-          ...newStyles.map((s) => `New question style: ${s.name} (you review its examples next)`),
+          `${design.topic_count ?? 0} topics · ${design.subtopic_count ?? 0} subtopics become this course's approved syllabus.`,
+          ...newStyles.map((s) => `New question style: ${s.name}`),
           ...newRecipes.map((r) => `New tutorial recipe: ${r.name}`),
           calls
             ? `Making them takes about ${calls} model calls (more if a draft needs a retry).`
             : "It reuses the course's existing styles and recipes.",
-          "Its tutorial recipes are approved for students.",
+          "Question styles and tutorial recipes are saved. The first questions start writing only when enough course material is uploaded (a syllabus alone is not enough).",
         ],
       };
     }
     case "edit_curriculum": {
       const update = (args.update ?? {}) as { label?: string; topics?: unknown };
       return {
-        title: `Change curriculum version ${String(args.version_id)}`,
+        title: `Change syllabus version ${String(args.version_id)}`,
         lines: [
           `Label: ${update.label ?? ""}`,
           "Rows left out are hidden. Students see the change right away.",
@@ -116,13 +118,7 @@ export function describeCall(call: PendingCall): { title: string; lines: string[
       };
     }
     case "publish_set":
-      return {
-        title: "Publish the approved questions to students",
-        lines: [
-          `Freezes the approved questions of curriculum version ${String(args.curriculum_version_id)} and points its classroom link at them.`,
-          "Students already in a run keep the set they started on.",
-        ],
-      };
+      return { title: "Publish the course", lines: [] };
     case "run_generation":
       return {
         title: "Start generating questions",
@@ -154,13 +150,13 @@ export function describeCall(call: PendingCall): { title: string; lines: string[
         ? {
             title: `Approve the recipe ${String(args.recipe_id)} for students`,
             lines: [
-              `Curriculum version ${String(args.curriculum_version_id)}: its blocks are shown, and missing ones written as students need them.`,
+              `Syllabus version ${String(args.curriculum_version_id)}: its blocks are shown, and missing ones written as students need them.`,
             ],
           }
         : {
             title: `Stop using the recipe ${String(args.recipe_id)}`,
             lines: [
-              `Curriculum version ${String(args.curriculum_version_id)}: its blocks are hidden from students.`,
+              `Syllabus version ${String(args.curriculum_version_id)}: its blocks are hidden from students.`,
             ],
           };
     default:
@@ -187,11 +183,13 @@ export function ApprovalCardView({
         <ShieldCheck className="size-4 text-primary" />
         {title}
       </div>
-      <ul className="mt-2 space-y-0.5 text-muted-foreground">
-        {lines.map((line) => (
-          <li key={line}>{line}</li>
-        ))}
-      </ul>
+      {lines.length ? (
+        <ul className="mt-2 space-y-0.5 text-muted-foreground">
+          {lines.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      ) : null}
       {call.name === "save_style" && call.args.draft ? (
         <DraftedStyleCard style={call.args.draft as DraftedStyle} problems={[]} />
       ) : null}

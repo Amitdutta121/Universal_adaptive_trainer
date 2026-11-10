@@ -29,7 +29,7 @@ export function TutorialsScreen() {
     return (
       <EmptyState
         title="No approved taxonomy yet"
-        hint="Tutorials are written per subtopic. Approve a taxonomy under Curriculum first."
+        hint="Tutorials are written per subtopic. Approve a taxonomy under Syllabus first."
       />
     );
   }

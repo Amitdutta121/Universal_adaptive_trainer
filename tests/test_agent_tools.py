@@ -115,6 +115,37 @@ def test_import_material_returns_the_refusal_for_a_link_that_is_not_youtube(db) 
         assert session.scalars(select(BookRow)).all() == []
 
 
+# -- search_web --------------------------------------------------------------------------------
+
+
+def test_search_web_returns_hits_from_the_searcher(db) -> None:
+    from app.agent.tools import WebSearchOut
+    from app.web_search import SearchHit, WebSearchResults
+
+    def fake_search(query: str, *, max_results: int = 5, client=None) -> WebSearchResults:
+        return WebSearchResults(
+            query=query,
+            hits=[
+                SearchHit(
+                    title="MCTS notes",
+                    url="https://example.edu/mcts",
+                    snippet="Tree search for games.",
+                )
+            ],
+        )
+
+    messages = _run(("search_web", {"query": "MCTS games"}), web_search=fake_search)
+    found = result_of(messages, "search_web")
+    assert isinstance(found, WebSearchOut)
+    assert found.query == "MCTS games"
+    assert [(h.title, h.url) for h in found.hits] == [("MCTS notes", "https://example.edu/mcts")]
+
+
+def test_instructions_offer_web_search_when_material_is_short() -> None:
+    assert "search_web" in INSTRUCTIONS
+    assert "open web" in INSTRUCTIONS
+
+
 # -- propose_curriculum ------------------------------------------------------------------------
 
 
@@ -392,4 +423,10 @@ def test_the_agent_is_told_to_answer_questions_rather_than_open_pages() -> None:
     assert "answer it in the chat" in INSTRUCTIONS
     assert "student_report" in INSTRUCTIONS
     assert "how many there are" in (student_report.__doc__ or "")
-    assert "you cannot open or move to a page" in INSTRUCTIONS
+    assert "cannot open or move to a page" in INSTRUCTIONS
+
+
+def test_the_agent_is_told_to_offer_only_what_a_tool_does() -> None:
+    # After importing two books it offered to "mark them as recommended readings": no tool does.
+    assert "Offer only actions a tool does" in INSTRUCTIONS
+    assert "when no tool can, say what they do next" in INSTRUCTIONS

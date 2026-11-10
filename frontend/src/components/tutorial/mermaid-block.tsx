@@ -27,11 +27,20 @@ export function MermaidBlock({
     setFailed(false);
     import("mermaid")
       .then(async ({ default: mermaid }) => {
-        mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "neutral" });
+        // suppressErrorRendering: on a parse error mermaid would otherwise append its own
+        // "Syntax error in text" svg to <body>, outside this block, and leave it there.
+        mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: "strict",
+          theme: "neutral",
+          suppressErrorRendering: true,
+        });
         const result = await mermaid.render(id, source);
         if (!cancelled) setSvg(result.svg);
       })
       .catch(() => {
+        // The scratch container mermaid renders into is left behind when it throws.
+        document.getElementById(`d${id}`)?.remove();
         if (!cancelled) setFailed(true);
       });
     return () => {

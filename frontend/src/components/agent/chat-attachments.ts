@@ -93,21 +93,26 @@ export function useChatAttachments(courseId: number): ChatAttachments {
   const latest = useRef({ config: config.data, importBook });
   latest.current = { config: config.data, importBook };
 
+  // CopilotKit defaults maxSize to 20 MB and rejects before onUpload; keep it at the
+  // server's book limit so a large PDF can still be imported as course material.
+  const maxUploadMb = config.data?.max_book_upload_mb ?? 200;
+
   return useMemo<ChatAttachments>(
     () => ({
       enabled: true,
+      maxSize: maxUploadMb * 1024 * 1024,
       maxConcurrentUploads: 3,
       onUpload: (file) => {
         const { config: settings, importBook: upload } = latest.current;
         return attachmentFor(file, {
           courseId,
           materialExtensions: settings?.supported_book_extensions ?? [".pdf"],
-          maxUploadMb: settings?.max_book_upload_mb,
+          maxUploadMb: settings?.max_book_upload_mb ?? maxUploadMb,
           importMaterial: (material) => upload.mutateAsync({ file: material }),
         });
       },
       onUploadFailed: (error) => toast.error(error.file.name, { description: error.message }),
     }),
-    [courseId],
+    [courseId, maxUploadMb],
   );
 }

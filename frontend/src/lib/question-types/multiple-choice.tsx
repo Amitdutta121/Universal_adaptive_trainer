@@ -24,6 +24,22 @@ import { CodeAnswerInput } from "./text-answer";
 
 const ANSWER_LABEL = "Choose one answer";
 
+// A multi-line option is code (a whole snippet, an ordering of lines): keep its line breaks
+// and indentation, which a plain span would collapse into one line.
+function OptionText({ option, className }: { option: string; className?: string }) {
+  if (!option.includes("\n")) return <span className={className}>{option}</span>;
+  return (
+    <pre
+      className={cn(
+        "min-w-0 overflow-x-auto whitespace-pre font-mono text-[0.82rem] leading-6",
+        className,
+      )}
+    >
+      {option}
+    </pre>
+  );
+}
+
 // Radio options, lettered A, B, C... A question served without options falls back to the
 // free-text box, as it always has.
 function MultipleChoiceAnswerInput(props: AnswerInputProps) {
@@ -51,7 +67,7 @@ function MultipleChoiceAnswerInput(props: AnswerInputProps) {
             className="mt-1 accent-[var(--accent-solid)]"
           />
           <div className="flex min-w-0 flex-1 items-start justify-between gap-3">
-            <span className="text-foreground text-sm leading-7">{option}</span>
+            <OptionText option={option} className="text-foreground text-sm leading-7" />
             <span
               className={cn(
                 "rounded-full px-2 py-1 font-mono text-[10px] uppercase tracking-[0.18em] transition-colors",
@@ -95,7 +111,7 @@ function MultipleChoiceReview({ content, submittedAnswer }: ReviewContentProps) 
           <div
             key={option}
             className={cn(
-              "flex items-center justify-between gap-3 rounded-[0.9rem] border px-3 py-2 text-sm",
+              "flex items-start justify-between gap-3 rounded-[0.9rem] border px-3 py-2 text-sm",
               isCorrect
                 ? "border-emerald-500/35 bg-emerald-50 text-emerald-900"
                 : isChosenWrong
@@ -103,8 +119,9 @@ function MultipleChoiceReview({ content, submittedAnswer }: ReviewContentProps) 
                   : "border-border/60 bg-muted/10 text-foreground",
             )}
           >
-            <span>
-              {String.fromCharCode(65 + index)}. {option}
+            <span className="flex min-w-0 items-start gap-1.5">
+              <span>{String.fromCharCode(65 + index)}.</span>
+              <OptionText option={option} />
             </span>
             <span className="flex shrink-0 items-center gap-1 font-medium text-xs">
               {isCorrect ? (

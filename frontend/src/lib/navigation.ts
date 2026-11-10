@@ -62,10 +62,10 @@ export const NAV_SECTIONS: readonly NavSection[] = [
   },
   {
     key: "curriculum",
-    label: "Curriculum",
+    label: "Syllabus",
     path: "/curriculum",
     summary:
-      "Build a Topic → Subtopic curriculum, or import one you already have. Every page follows the curriculum chosen at the top right.",
+      "Build a Topic → Subtopic syllabus, or import one you already have. Every page follows the syllabus chosen at the top right.",
     icon: Network,
   },
   {

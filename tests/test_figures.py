@@ -382,3 +382,18 @@ def test_the_seed_script_adds_figure_questions_once(session: Session) -> None:
     assert read_svg(computed.content["figure"]["file"]).lstrip().startswith(b"<")
 
     assert seed(session, course.id) == ([], None)
+
+
+def test_flowchart_labels_with_parentheses_are_quoted_so_they_parse() -> None:
+    from app.figures.schema import quote_mermaid_labels
+
+    source = (
+        "graph TD\n  Start([Start]) --> Q1{if (Q1)?}\n  Q1 --> A[print(x)]\n"
+        '  A --> B[[sub]] --> C{{hex}} --> D[(db)] --> E["ok (q)"] --> F[next(it)] --> G[n]'
+    )
+    assert quote_mermaid_labels(source) == (
+        'graph TD\n  Start([Start]) --> Q1{"if (Q1)?"}\n  Q1 --> A["print(x)"]\n'
+        '  A --> B[[sub]] --> C{{hex}} --> D[(db)] --> E["ok (q)"] --> F["next(it)"] --> G[n]'
+    )
+    # Other diagram types are left as written.
+    assert quote_mermaid_labels("mindmap\n  root[f(x)]") == "mindmap\n  root[f(x)]"

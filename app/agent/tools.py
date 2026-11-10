@@ -23,6 +23,7 @@ from app import course_design
 from app.agent.approvals import APPROVAL_REQUIRED, PlannedRun, open_plan, store_plan
 from app.assessment import catalog
 from app.course_design.approve import ApprovedDesign, approve_design
+from app.courses.overview import course_progress
 from app.curriculum import TaxonomyImportService, TreeUpdate
 from app.curriculum.capabilities import capabilities_text
 from app.curriculum.drafting import DraftBrief, draft_taxonomy
@@ -35,7 +36,7 @@ from app.jobs.queue import JobQueue
 from app.llm.client import StructuredLLMClient, get_structured_client
 from app.persistence.models import BookRow, CourseRow, QuestionSetupRow
 from app.persistence.repositories import ChunkRepository, CurriculumRepository
-from app.retrieval.chunks import ChunkEmbeddingStore, ChunkRetriever
+from app.retrieval.chunks import ChunkEmbeddingStore, ChunkRetriever, course_book_ids
 from app.retrieval.embedder import Embedder
 from app.styles import drafting as style_drafting
 from app.styles.library import get_library
@@ -96,6 +97,8 @@ class AgentDeps:
     #: recipe tool runs, so an unconfigured role never breaks the chat; tests pass a fake.
     tutorial_client: StructuredLLMClient | None = None
     embedder: Callable[[], Embedder] = get_query_embedder
+    #: Web search for readings (``search_web``). Tests pass a fake; live uses DuckDuckGo HTML.
+    web_search: Callable[..., Any] | None = None
 
 
 class ToolRefusal(BaseModel):
@@ -146,7 +149,7 @@ class ImportedMaterial(BaseModel):
 def import_material(
     ctx: RunContext[AgentDeps], url: str, title: str = "", transcript: str = ""
 ) -> ImportedMaterial:
-    """Import a YouTube video as course material, from its transcript.
+    """Import a YouTube video as course material, from its transcript. Waits for approval.
 
     Book files (PDF, DOCX, PPTX) are attached in the chat instead, which imports them. If the
     transcript cannot be fetched, ask the professor to paste it and call again with
@@ -167,6 +170,36 @@ def import_material(
     )
 
 
+class WebHit(BaseModel):
+    title: str
+    url: str
+    snippet: str = ""
+
+
+class WebSearchOut(BaseModel):
+    query: str
+    hits: list[WebHit]
+
+
+@tool
+def search_web(ctx: RunContext[AgentDeps], query: str, max_results: int = 5) -> WebSearchOut:
+    """Search the open web for readings, references or course material.
+
+    Returns titles, URLs and short snippets. Does not import anything: show useful links to the
+    professor, and use import_material for a YouTube URL or ask them to attach a file. Use when
+    the course needs more material than a syllabus, or when they ask you to find something online.
+    """
+    from app.web_search import search_web as run_search
+
+    deps = ctx.deps
+    search = deps.web_search or run_search
+    found = search(query, max_results=max_results)
+    return WebSearchOut(
+        query=found.query,
+        hits=[WebHit(title=h.title, url=h.url, snippet=h.snippet) for h in found.hits],
+    )
+
+
 # -- Curriculum -------------------------------------------------------------------------------
 
 
@@ -182,7 +215,11 @@ class CurriculumProposal(BaseModel):
 
 @tool
 def propose_curriculum(ctx: RunContext[AgentDeps], brief: DraftBrief) -> CurriculumProposal:
-    """Draft a Topic -> Subtopic taxonomy from the professor's description. Saves nothing."""
+    """Draft a Topic -> Subtopic taxonomy from the professor's description. Saves nothing.
+
+    Not for course setup: it makes no design_id and no design card. To set up a course, or when
+    it has no approved curriculum yet, use design_curriculum instead.
+    """
     draft = draft_taxonomy(brief, client=ctx.deps.draft_client)
     return CurriculumProposal(
         document=draft.document.model_dump(),
@@ -398,20 +435,26 @@ def suggest_recipes(
 def show_design(ctx: RunContext[AgentDeps], design_id: str) -> CourseDesignView:
     """Show the professor the design as it stands, as a card they review and change in place.
 
-    Call it once the steps you ran are done, instead of describing the design in text. No model
-    call.
+    Call it once the steps you ran are done, instead of describing the design in text: every
+    reply that drafted or revised a design ends with it. No model call.
     """
     return design_view(course_design.get_design(design_id, ctx.deps.course_id))
 
 
 @tool
 def approve_course_design(ctx: RunContext[AgentDeps], design_id: str) -> ApprovedDesign:
-    """Save a proposed course design as the professor approved it. Waits for approval.
+    """Save a proposed course design after the professor clicked Approve on the design card.
 
-    Saves the curriculum, drafts and saves each new tutorial recipe, and approves the design's
-    recipes for the curriculum. Drafts each new question style without saving it (one model
-    call each): offer every ``style_drafts`` entry with ``save_style``. Returns every
-    subtopic's saved and pending style ids for planning generation.
+    No second approval card. Saves the curriculum, drafts and saves each new question style and
+    tutorial recipe, approves the design's recipes for the curriculum, and saves the question
+    setup. Starts writing questions in the background only when ``material.ready`` is true.
+    When ``material.ready`` is false, tell the professor ``material.need`` and ask them to
+    upload a textbook, slides or lecture video (a syllabus alone is not enough); once they have,
+    price and start generation with ``plan_generation`` / ``run_generation``. When
+    ``generation_round_id`` is set, generation already started: do not plan or run it again;
+    say they can review the questions on the Review page and ask whether to make the student
+    link (``publish_set``).
+    Do not call ``save_style`` for this design.
     """
     deps = ctx.deps
     return approve_design(
@@ -419,6 +462,7 @@ def approve_course_design(ctx: RunContext[AgentDeps], design_id: str) -> Approve
         session_factory=deps.session_factory,
         style_client=deps.setup_client or get_structured_client(),
         recipe_client=_tutorial_client(deps),
+        queue=deps.queue,
     )
 
 
@@ -449,7 +493,8 @@ class CurriculumTree(BaseModel):
 def edit_curriculum(
     ctx: RunContext[AgentDeps], version_id: int, update: TreeUpdate
 ) -> CurriculumTree:
-    """Replace a saved curriculum version's tree: rename, add, reorder or hide rows.
+    """Replace a saved curriculum version's tree: rename, add, reorder or hide rows. Waits for
+    approval.
 
     ``update`` is the whole tree as it should be; keep each existing row's ``id``. A row left
     out is hidden, not deleted. Editing the approved version changes what students see now.
@@ -530,6 +575,8 @@ def coverage_report(
 def approve_curriculum(ctx: RunContext[AgentDeps], document: TaxonomyDocument) -> CurriculumTree:
     """Save a proposed taxonomy as the course's approved curriculum. Waits for approval.
 
+    Not for course setup: a design is approved on its design card (approve_course_design).
+
     ``document`` is a proposal's ``document`` (as edited with the professor), unchanged in shape.
     """
     deps = ctx.deps
@@ -596,6 +643,62 @@ def read_material(ctx: RunContext[AgentDeps], book_id: int, start: int = 0) -> M
         )
 
 
+class MaterialPassage(BaseModel):
+    """One passage of imported material that matched a search."""
+
+    book_id: int
+    book_title: str
+    #: The section it sits under, outermost first.
+    section: list[str]
+    page_start: int | None
+    page_end: int | None
+    text: str
+
+
+class MaterialHits(BaseModel):
+    """The course material's passages that best match a search, best first."""
+
+    query: str
+    passages: list[MaterialPassage]
+
+
+#: The most passages one ``search_material`` call returns.
+MAX_MATERIAL_HITS = 10
+
+
+@tool
+def search_material(ctx: RunContext[AgentDeps], query: str, top_k: int = 6) -> MaterialHits:
+    """Search all of this course's imported material for passages about ``query``.
+
+    Use it to answer a question about the material, or to see what a part of a long book
+    covers, instead of reading the whole book. Each passage names its book, section and pages.
+    """
+    deps = ctx.deps
+    with deps.session_factory() as session:
+        books = course_book_ids(session, deps.course_id)
+        if not books:
+            return MaterialHits(query=query, passages=[])
+        hits = ChunkRetriever(session, ChunkEmbeddingStore(session, deps.embedder())).search(
+            query, book_ids=books, top_k=max(1, min(top_k, MAX_MATERIAL_HITS))
+        )
+        rows = ChunkRepository(session).get_many([hit.chunk_id for hit in hits])
+        passages = [
+            MaterialPassage(
+                book_id=hit.book_id,
+                book_title=hit.book_title,
+                section=hit.heading_path,
+                page_start=hit.page_start,
+                page_end=hit.page_end,
+                text=rows[hit.chunk_id].text,
+            )
+            for hit in hits
+            if hit.chunk_id in rows
+        ]
+        # Chunks embedded on the way are worth keeping.
+        session.commit()
+    return MaterialHits(query=query, passages=passages)
+
+
 class AppCapabilities(BaseModel):
     """The boundary of what can be made for any course (ADR-077)."""
 
@@ -656,6 +759,16 @@ class CourseSettings(BaseModel):
     changed: bool = True
 
 
+def _subject_id(subject: str) -> str:
+    """The preset id for ``subject``, which the model may pass as the label it shows the
+    professor ("Intro programming (Python)") rather than the id."""
+    wanted = subject.strip().casefold()
+    for preset in catalog.SUBJECTS:
+        if wanted in (preset.id.casefold(), preset.label.casefold()):
+            return preset.id
+    return subject
+
+
 @tool
 def set_course_subject(
     ctx: RunContext[AgentDeps], subject: str, question_types: list[str] | None = None
@@ -670,6 +783,7 @@ def set_course_subject(
     deps = ctx.deps
     if deps.course_id is None:
         raise DomainRuleError("Open a course first.")
+    subject = _subject_id(subject)
     with deps.session_factory() as session:
         course = session.get(CourseRow, deps.course_id)
         if course is None:
@@ -762,7 +876,9 @@ class PublishedSet(BaseModel):
 def publish_set(ctx: RunContext[AgentDeps], curriculum_version_id: int) -> PublishedSet:
     """Freeze the taxonomy's approved questions and point its classroom link at them.
 
-    Waits for approval. Students already in a run keep the set they started on.
+    Waits for approval. One approved question is enough; questions still waiting for review do
+    not block it and join on the next publish. Refuses only when none is approved. Students
+    already in a run keep the set they started on.
     """
     deps = ctx.deps
     with deps.session_factory() as session:
@@ -893,11 +1009,21 @@ class CourseOverview(BaseModel):
     books: list[dict[str, Any]]
     curriculum_versions: list[dict[str, Any]]
     approved_curriculum_version_id: int | None
+    #: The setup steps in order (materials, taxonomy, questions, review, share), each done or
+    #: not, as the setup panel beside the chat shows them.
+    setup: dict[str, bool] = {}
+    #: The first setup step not done; ``None`` once students can join.
+    next_setup_step: str | None = None
+    question_count: int = 0
+    approved_question_count: int = 0
+    awaiting_review_count: int = 0
+    student_count: int = 0
 
 
 @tool
 def course_overview(ctx: RunContext[AgentDeps]) -> CourseOverview:
-    """The course's subject, question types, imported material and curriculum versions."""
+    """Where the course stands: its setup steps done and the next one, question and student
+    counts, subject, question types, imported material and curriculum versions."""
     deps = ctx.deps
     with deps.session_factory() as session:
         # The route already checked the professor may open this course (``X-Course-Id``).
@@ -906,14 +1032,27 @@ def course_overview(ctx: RunContext[AgentDeps]) -> CourseOverview:
         style_count = len(setup_routes.list_styles(session, profile).styles)
         books = books_routes.list_books(session, deps.course_id)
         versions = curriculum_routes.list_versions(session, deps.course_id)
+        progress = course_progress(session, course) if course is not None else None
+    setup = progress.setup if progress else {}
+    custom_name = (
+        "Custom (the course's own styles and recipes)"
+        if setup.get("taxonomy")
+        else "Not set (custom: the course's own styles and recipes)"
+    )
     return CourseOverview(
         name=course.name if course else "",
         subject=profile.subject_id,
         subject_name=(
-            "Not set (custom: the course's own styles and recipes)"
+            custom_name
             if profile.subject_id == "custom"
             else catalog.SUBJECTS_BY_ID[profile.subject_id].label
         ),
+        setup=setup,
+        next_setup_step=next((step for step, done in setup.items() if not done), None),
+        question_count=progress.question_count if progress else 0,
+        approved_question_count=progress.approved_question_count if progress else 0,
+        awaiting_review_count=progress.awaiting_review_count if progress else 0,
+        student_count=progress.student_count if progress else 0,
         question_types=[
             {"id": type_id, "label": catalog.TYPES_BY_ID[type_id].label}
             for type_id in profile.question_types

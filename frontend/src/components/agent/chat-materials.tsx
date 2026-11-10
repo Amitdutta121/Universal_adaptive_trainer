@@ -83,7 +83,7 @@ export function MaterialsPanel({ onClose }: { onClose: () => void }) {
         <p className="px-4 py-2 text-muted-foreground text-sm">Loading…</p>
       ) : list.length === 0 ? (
         <p className="px-4 py-2 text-muted-foreground text-sm">
-          No files yet. Add a syllabus, book or slides for the assistant to read.
+          No files yet. Add a course outline, book or slides for the assistant to read.
         </p>
       ) : (
         <ul className="py-1">

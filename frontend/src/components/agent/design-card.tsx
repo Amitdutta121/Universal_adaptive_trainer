@@ -142,7 +142,7 @@ function ItemTable({
 
 function NotYet({ what }: { what: string }) {
   return (
-    <p className="mt-2 text-muted-foreground">{what} are not suggested for this curriculum yet.</p>
+    <p className="mt-2 text-muted-foreground">{what} are not suggested for this syllabus yet.</p>
   );
 }
 
@@ -247,7 +247,7 @@ export function DesignCard({
   return (
     <div className="my-2 space-y-2">
       <Panel
-        title="Curriculum"
+        title="Syllabus"
         meta={`${design.topic_count} topics · ${design.subtopic_count} subtopics`}
       >
         <p className="mt-0.5 font-medium text-card-foreground">{design.title}</p>

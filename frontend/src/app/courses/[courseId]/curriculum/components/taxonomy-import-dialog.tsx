@@ -73,7 +73,7 @@ function ImportForm({ onImported }: { onImported: () => void }) {
       return file;
     }
 
-    const problem = jsonProblem(pasted, "curriculum document");
+    const problem = jsonProblem(pasted, "syllabus document");
     if (problem) {
       setLocalProblem(problem);
       return null;
@@ -95,7 +95,7 @@ function ImportForm({ onImported }: { onImported: () => void }) {
         description:
           `${pluralise(detail.topic_count, "topic")} and ` +
           `${pluralise(detail.subtopic_count, "subtopic")}. ` +
-          "It is now the selected curriculum.",
+          "It is now the selected syllabus.",
       });
       // Only closed on success: a refused document is still the professor's work.
       onImported();
@@ -113,7 +113,7 @@ function ImportForm({ onImported }: { onImported: () => void }) {
         </TabsList>
 
         <TabsContent value="file" className="mt-3 space-y-2">
-          <Label htmlFor={fileFieldId}>Curriculum JSON document</Label>
+          <Label htmlFor={fileFieldId}>Syllabus JSON document</Label>
           <Input
             id={fileFieldId}
             type="file"
@@ -132,7 +132,7 @@ function ImportForm({ onImported }: { onImported: () => void }) {
         </TabsContent>
 
         <TabsContent value="paste" className="mt-3 space-y-2">
-          <Label htmlFor={pasteFieldId}>Curriculum JSON document</Label>
+          <Label htmlFor={pasteFieldId}>Syllabus JSON document</Label>
           <Textarea
             id={pasteFieldId}
             value={pasted}
@@ -152,7 +152,7 @@ function ImportForm({ onImported }: { onImported: () => void }) {
 
       <div className="flex flex-wrap items-center gap-3">
         <Button type="submit" disabled={importTaxonomy.isPending}>
-          {importTaxonomy.isPending ? "Validating…" : "Import curriculum"}
+          {importTaxonomy.isPending ? "Validating…" : "Import syllabus"}
         </Button>
         <p className="text-muted-foreground text-xs">
           The label comes from inside the document. You can rename the version afterwards.
@@ -184,12 +184,12 @@ export function TaxonomyImportDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Upload className="size-4 text-muted-foreground" />
-            Import a curriculum document
+            Import a syllabus document
           </DialogTitle>
           <DialogDescription>
-            Structured curriculum JSON only
+            Structured syllabus JSON only
             {guide.data ? `, up to ${guide.data.max_upload_mb} MB` : ""}. A valid document becomes
-            the selected curriculum immediately; an invalid one is refused in full, and nothing is
+            the selected syllabus immediately; an invalid one is refused in full, and nothing is
             stored.
           </DialogDescription>
         </DialogHeader>

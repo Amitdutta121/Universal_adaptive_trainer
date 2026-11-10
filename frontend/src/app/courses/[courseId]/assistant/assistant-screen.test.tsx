@@ -43,7 +43,7 @@ vi.mock("@/lib/course-setup", () => ({
         { key: "content", title: "Add content", state: "done", detail: "1 book", path: "/books" },
         {
           key: "curriculum",
-          title: "Build the curriculum",
+          title: "Build the syllabus",
           state: "next",
           detail: "Draft it with AI",
           path: "/curriculum",
@@ -52,7 +52,7 @@ vi.mock("@/lib/course-setup", () => ({
           key: "questions",
           title: "Choose question types",
           state: "blocked",
-          detail: "Needs an approved curriculum",
+          detail: "Needs an approved syllabus",
           path: "/questions",
         },
       ],
@@ -72,7 +72,7 @@ describe("AssistantScreen", () => {
     const user = userEvent.setup();
     render(<AssistantScreen />);
 
-    const curriculum = screen.getByText("Build the curriculum").closest("li") as HTMLElement;
+    const curriculum = screen.getByText("Build the syllabus").closest("li") as HTMLElement;
     await user.click(within(curriculum).getByRole("button", { name: "Ask the assistant" }));
     expect(ask).toHaveBeenCalledWith(STEP_PROMPTS.curriculum);
     expect(within(curriculum).getByRole("link", { name: /Open page/ })).toHaveAttribute(

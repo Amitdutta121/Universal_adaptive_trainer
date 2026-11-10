@@ -36,7 +36,7 @@ import { cn } from "@/lib/utils";
 /** What to ask the assistant to do each setup step, in the professor's words. */
 export const STEP_PROMPTS: Record<StepKey, string> = {
   content: "Help me add my course material. What can I upload?",
-  curriculum: "Draft a curriculum from my material, aimed at my students.",
+  curriculum: "Draft a syllabus from my material, aimed at my students.",
   questions: "Suggest question styles for each subtopic, and draft any style the course lacks.",
   review: "What is waiting in the review queue?",
   tutorials: "Which tutorial recipes suit this course? Draft one if none fit.",
@@ -54,7 +54,7 @@ const STARTERS = [
   {
     title: "Set up a new course",
     message:
-      "I'm setting up a new course. Ask me what I teach and to whom, then set the subject and draft a curriculum.",
+      "I'm setting up a new course. Ask me what I teach and to whom, then set the subject and draft a syllabus.",
   },
   { title: "Where am I?", message: "What is done in this course, and what should I do next?" },
   {
@@ -133,17 +133,32 @@ function SetupSteps({ courseId }: { courseId: number }) {
                   <p className="mt-0.5 line-clamp-2 text-muted-foreground text-xs">{step.detail}</p>
                   {step.state === "done" || step.state === "blocked" ? null : (
                     <div className="mt-2 flex flex-wrap gap-1.5">
+                      {/* Review (and any running step) is done on its page; asking the chat is
+                          only useful when the assistant still needs to set something up. */}
+                      {step.state === "running" || step.key === "review" ? null : (
+                        <Button
+                          size="sm"
+                          variant={isNext ? "default" : "outline"}
+                          className="h-7 px-2.5 text-xs"
+                          onClick={() => ask(STEP_PROMPTS[step.key])}
+                        >
+                          Ask the assistant
+                        </Button>
+                      )}
                       <Button
+                        asChild
                         size="sm"
-                        variant={isNext ? "default" : "outline"}
-                        className="h-7 px-2.5 text-xs"
-                        onClick={() => ask(STEP_PROMPTS[step.key])}
+                        variant={
+                          step.state === "running" || step.key === "review"
+                            ? isNext
+                              ? "default"
+                              : "outline"
+                            : "ghost"
+                        }
+                        className="h-7 px-2 text-xs"
                       >
-                        Ask the assistant
-                      </Button>
-                      <Button asChild size="sm" variant="ghost" className="h-7 px-2 text-xs">
                         <Link href={coursePath(courseId, step.path)}>
-                          Open page
+                          {step.key === "review" ? step.action : "Open page"}
                           <ArrowUpRight className="size-3" />
                         </Link>
                       </Button>

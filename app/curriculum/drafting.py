@@ -26,7 +26,7 @@ from __future__ import annotations
 import logging
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.curriculum.capabilities import capabilities_text
 from app.curriculum.stable_ids import normalize_label
@@ -114,8 +114,29 @@ class DraftBrief(BaseModel):
     leave_out: str = ""
     size: DraftSize = "standard"
     #: The professor's own numbers, which override ``size``.
-    topic_count: int | None = None
-    subtopic_count: int | None = None
+    topic_count: int | None = Field(
+        default=None, description="Only when the professor gave a number of topics."
+    )
+    subtopic_count: int | None = Field(
+        default=None,
+        description="Subtopics in all, across every topic (not per topic). Only when the "
+        "professor gave a number.",
+    )
+
+    @model_validator(mode="after")
+    def _counts_fit(self) -> DraftBrief:
+        # The draft dialog refuses this too; a model reading subtopic_count as "per topic"
+        # would otherwise ask for 16 topics and 2 subtopics, and get an empty draft back.
+        if (
+            self.topic_count is not None
+            and self.subtopic_count is not None
+            and self.subtopic_count < self.topic_count
+        ):
+            raise ValueError(
+                "subtopic_count is the total across all topics, so it cannot be smaller "
+                "than topic_count."
+            )
+        return self
 
 
 class _DraftSubtopic(BaseModel):

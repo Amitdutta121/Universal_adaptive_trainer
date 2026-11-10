@@ -218,7 +218,7 @@ async function activateCurriculumVersion(
     throw new ApiError(
       response.status,
       error?.code ?? "request_failed",
-      error?.message ?? "Could not activate the curriculum version.",
+      error?.message ?? "Could not activate the syllabus version.",
       error?.detail,
     );
   }

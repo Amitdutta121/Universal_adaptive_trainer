@@ -8,10 +8,11 @@
  *   2. Curriculum    — the course has an approved taxonomy. Drafting reads no book (ADR-052),
  *                      so it does not wait for content.
  *   3. Question types — a question setup is saved for that taxonomy; saving starts round 1.
- *   4. Review        — the taxonomy has at least one approved question, because creating its
- *                      classroom link freezes the approved questions and refuses an empty set.
- *   5. Tutorials     — optional: with live tutorials on, library recipes reach students as
+ *   4. Tutorials     — optional: with live tutorials on, library recipes reach students as
  *                      they pass their checks, so a decision is only needed for the course's own.
+ *                      Listed after question types because design approve sets both together.
+ *   5. Review        — the taxonomy has at least one approved question, because creating its
+ *                      classroom link freezes the approved questions and refuses an empty set.
  *   6. Share         — the taxonomy's classroom link exists. It is a live set: questions
  *                      approved later reach students without re-creating the link.
  *
@@ -127,9 +128,9 @@ export function deriveSetup(input: SetupInputs): CourseSetup {
 
   const curriculum: SetupStep = {
     key: "curriculum",
-    title: "Approve the curriculum",
+    title: "Approve the syllabus",
     path: "/curriculum",
-    action: draft ? "Review the draft" : "Build the curriculum",
+    action: draft ? "Review the draft" : "Build the syllabus",
     state: approved ? "done" : "todo",
     detail: approved
       ? `${approved.version.label} · ${plural(approved.topic_count, "topic")} · ${plural(
@@ -155,7 +156,7 @@ export function deriveSetup(input: SetupInputs): CourseSetup {
         ? `No question styles for ${input.subjectWithoutStyles} yet; the assistant can draft them`
         : approved
           ? "Pick the question styles for each subtopic; the AI suggests them"
-          : "Needs an approved curriculum",
+          : "Needs an approved syllabus",
   };
 
   let reviewState: StepState;
@@ -196,7 +197,7 @@ export function deriveSetup(input: SetupInputs): CourseSetup {
     optional: true,
     state: !approved ? "blocked" : decided > 0 ? "done" : "optional",
     detail: !approved
-      ? "Needs an approved curriculum"
+      ? "Needs an approved syllabus"
       : decided > 0
         ? `${plural(decided, "decision")} on ${plural(recipes?.recipes.length ?? 0, "style")}`
         : recipes?.live
@@ -218,7 +219,7 @@ export function deriveSetup(input: SetupInputs): CourseSetup {
         : "Needs at least one approved question",
   };
 
-  const steps = [content, curriculum, questions, review, tutorials, share];
+  const steps = [content, curriculum, questions, tutorials, review, share];
   const next = steps.find((step) => !step.optional && step.state !== "done") ?? null;
   if (next && next.state !== "running") next.state = "next";
   return {

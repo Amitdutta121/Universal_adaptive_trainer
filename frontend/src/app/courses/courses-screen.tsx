@@ -56,7 +56,7 @@ type ActivityEvent = Schemas["ActivityEventOut"];
 const STEPS: Record<string, { label: string; action: string; path: string }> = {
   // The required steps of the dashboard checklist (`lib/course-setup.ts`), in the same order.
   materials: { label: "Content", action: "Add content", path: "/books" },
-  taxonomy: { label: "Curriculum", action: "Approve the curriculum", path: "/curriculum" },
+  taxonomy: { label: "Syllabus", action: "Approve the syllabus", path: "/curriculum" },
   questions: { label: "Question types", action: "Set up questions", path: "/questions" },
   review: { label: "Review", action: "Review questions", path: "/review" },
   share: { label: "Share", action: "Create the student link", path: "/dashboard" },

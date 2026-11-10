@@ -63,15 +63,15 @@ describe("deriveSetup", () => {
       content: "next",
       curriculum: "todo",
       questions: "blocked",
-      review: "blocked",
       tutorials: "blocked",
+      review: "blocked",
       share: "blocked",
     });
     expect(result.done).toBe(0);
     expect(result.live).toBe(false);
   });
 
-  it("lets a professor import a curriculum without uploading content", () => {
+  it("lets a professor import a syllabus without uploading content", () => {
     const result = deriveSetup(inputs({ approved: approved() }));
     expect(result.steps[1].state).toBe("done");
     // Content is still the next required step; question types is open now.
@@ -79,7 +79,7 @@ describe("deriveSetup", () => {
     expect(result.steps[2].state).toBe("todo");
   });
 
-  it("points at a waiting draft rather than asking for a new curriculum", () => {
+  it("points at a waiting draft rather than asking for a new syllabus", () => {
     const result = deriveSetup(
       inputs({
         books: { books: [book(1, "Agah")], total: 1 },
@@ -113,25 +113,31 @@ describe("deriveSetup", () => {
         setup: setupRow(round("failed", 0, { error: "No model configured" })),
       }),
     );
-    expect(result.steps[3].detail).toBe("Round 1 failed: No model configured");
+    expect(result.steps.find((s) => s.key === "review")?.detail).toBe(
+      "Round 1 failed: No model configured",
+    );
   });
 
   it("counts an approved question as reviewed even without a setup (manual generation)", () => {
     const result = deriveSetup(inputs({ approved: approved(), link: link(3) }));
-    expect(result.steps[3].state).toBe("done");
-    expect(result.steps[5].state).toBe("todo");
-    expect(result.steps[5].detail).toBe("Create the link for 3 approved questions");
+    expect(result.steps.find((s) => s.key === "review")?.state).toBe("done");
+    expect(result.steps.find((s) => s.key === "share")?.state).toBe("todo");
+    expect(result.steps.find((s) => s.key === "share")?.detail).toBe(
+      "Create the link for 3 approved questions",
+    );
   });
 
   it("blocks sharing until a question is approved, as the backend refuses an empty set", () => {
     const result = deriveSetup(
       inputs({ approved: approved(), setup: setupRow(round("done", 10)), link: link(0) }),
     );
-    expect(result.steps[5].state).toBe("blocked");
-    expect(result.steps[5].detail).toBe("Needs at least one approved question");
+    expect(result.steps.find((s) => s.key === "share")?.state).toBe("blocked");
+    expect(result.steps.find((s) => s.key === "share")?.detail).toBe(
+      "Needs at least one approved question",
+    );
   });
 
-  it("treats tutorials as optional: never the next step, counted once decided", () => {
+  it("lists tutorials after question types, and treats them as optional", () => {
     const base = {
       books: { books: [book(1, "Agah")], total: 1 },
       approved: approved(),
@@ -148,8 +154,16 @@ describe("deriveSetup", () => {
         } as unknown as Schemas["TutorialRecipeListResponse"],
       }),
     );
-    expect(undecided.steps[4].state).toBe("optional");
-    expect(undecided.steps[4].detail).toContain("live tutorials");
+    expect(undecided.steps.map((s) => s.key)).toEqual([
+      "content",
+      "curriculum",
+      "questions",
+      "tutorials",
+      "review",
+      "share",
+    ]);
+    expect(undecided.steps.find((s) => s.key === "tutorials")?.state).toBe("optional");
+    expect(undecided.steps.find((s) => s.key === "tutorials")?.detail).toContain("live tutorials");
     expect(undecided.next?.key).toBe("share");
     expect(undecided.done).toBe(4);
 
@@ -163,7 +177,7 @@ describe("deriveSetup", () => {
         } as unknown as Schemas["TutorialRecipeListResponse"],
       }),
     );
-    expect(decided.steps[4].state).toBe("done");
+    expect(decided.steps.find((s) => s.key === "tutorials")?.state).toBe("done");
     // Optional: deciding does not change the required count.
     expect(decided.done).toBe(4);
     expect(decided.total).toBe(5);
@@ -193,7 +207,7 @@ describe("deriveSetup", () => {
       }),
     );
     expect(result.live).toBe(true);
-    expect(result.steps[5].state).toBe("done");
+    expect(result.steps.find((s) => s.key === "share")?.state).toBe("done");
     expect(result.next?.key).toBe("review");
   });
 

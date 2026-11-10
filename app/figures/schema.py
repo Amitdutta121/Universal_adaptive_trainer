@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, field_validator
 
 #: A computed figure's ``file``: ``<course_id>/<sha256>.svg`` (see :mod:`app.figures.storage`).
 FIGURE_KEY = re.compile(r"^[0-9]{1,12}/[0-9a-f]{64}\.svg$")
@@ -24,10 +24,45 @@ class _FigureBase(BaseModel):
     caption: str = ""
 
 
+#: A flowchart node with a one-bracket box ``A[...]`` or diamond ``A{...}`` whose label is not
+#: quoted. Double shapes (``[[``, ``{{``, ``[(``, ``[/``) and quoted labels are left alone.
+_UNQUOTED_NODE = re.compile(
+    r"(?P<id>\b[A-Za-z_][\w-]*)"
+    r'(?:\[(?P<box>[^\[\]{}()/\\\n"][^\[\]{}\n"]*)\]'
+    r'|\{(?P<diamond>[^{}\[\]\n"][^{}\[\]\n"]*)\})'
+)
+
+
+def quote_mermaid_labels(source: str) -> str:
+    """``source`` with flowchart labels that hold parentheses quoted, so they parse.
+
+    Models write ``Q1{if (x > 0)?}`` or ``A[print(x)]``; Mermaid reads the ``(`` as the start of
+    another node shape and refuses the whole diagram. Quoted, the same label draws as written.
+    """
+    first = source.split(None, 1)[0] if source.strip() else ""
+    if first not in ("flowchart", "graph"):
+        return source
+
+    def quote(match: re.Match[str]) -> str:
+        box, diamond = match.group("box"), match.group("diamond")
+        label = box if box is not None else diamond
+        if "(" not in label and ")" not in label:
+            return match.group(0)
+        opening, closing = ("[", "]") if box is not None else ("{", "}")
+        return f'{match.group("id")}{opening}"{label}"{closing}'
+
+    return _UNQUOTED_NODE.sub(quote, source)
+
+
 class DiagramFigure(_FigureBase):
     kind: Literal["diagram"]
     #: Mermaid source. The frontend renders it with ``securityLevel: "strict"``.
     source: str = Field(min_length=1)
+
+    @field_validator("source")
+    @classmethod
+    def _quote_labels(cls, source: str) -> str:
+        return quote_mermaid_labels(source)
 
 
 class XYPoint(BaseModel):
