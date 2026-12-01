@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@source not "../../.next-prod";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -916,26 +917,24 @@ html.dark [data-copilotkit] {
   }
 
   .review-judge-row {
-    display: flex;
-    gap: 0.85rem;
-    padding: 0.9rem 1rem;
+    min-width: 0;
+    padding: 0.5rem 0.7rem;
     border: 1px solid var(--review-border);
     border-left: 3px solid var(--review-border-strong);
-    border-radius: 0.75rem;
+    border-radius: 0.65rem;
     background: var(--review-panel);
-    box-shadow: var(--review-shadow);
   }
 
-  .review-judge-row[data-status="pass"] {
+  .review-judge-row[data-status="ok"] {
     border-left-color: var(--review-ok);
   }
 
-  .review-judge-row[data-status="fail"] {
+  .review-judge-row[data-status="critical"] {
     border-left-color: var(--review-critical);
     background: color-mix(in oklch, var(--review-critical-soft) 40%, var(--review-panel));
   }
 
-  .review-judge-row[data-status="idle"] {
+  .review-judge-row[data-status="muted"] {
     border-left-color: var(--review-accent);
   }
 

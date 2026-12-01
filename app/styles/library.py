@@ -94,6 +94,41 @@ def styles_for(session: Session, profile: SubjectProfile) -> list[QuestionStyle]
     return library + own
 
 
+def style_refusal(style: QuestionStyle, profile: SubjectProfile) -> tuple[str, str] | None:
+    """Why the course cannot use ``style`` (message, detail), or ``None`` when it can.
+
+    A blueprint style (ADR-086) must use a blueprint that is registered, offerable in this
+    install and enabled for the course (all offerable ones when the course chose none). A
+    legacy style must use one of the course's question types.
+    """
+    if style.blueprint_id is not None:
+        allowed = allowed_blueprint_ids(profile)
+        if style.blueprint_id not in allowed:
+            return (
+                "This course does not use the style's blueprint.",
+                f"{style.blueprint_id} is not among the course's blueprints.",
+            )
+        return None
+    if profile.question_types and style.question_type.value not in profile.question_types:
+        return (
+            "This course does not use the style's question type.",
+            f"{style.question_type.value} is not among the course's question types.",
+        )
+    return None
+
+
+def allowed_blueprint_ids(profile: SubjectProfile) -> list[str]:
+    """The blueprints a course may draft styles in: its chosen ones that this install can
+    offer, in catalog order; every offerable one when it chose none (``None``)."""
+    from app.assessment.blueprints import offerable_blueprints
+
+    offerable = [blueprint.id for blueprint in offerable_blueprints()]
+    if profile.allowed_blueprints is None:
+        return offerable
+    chosen = set(profile.allowed_blueprints)
+    return [blueprint_id for blueprint_id in offerable if blueprint_id in chosen]
+
+
 def add_course_style(session: Session, profile: SubjectProfile, text: str) -> QuestionStyle:
     """Validate a style's YAML like a library file, run the CI checks on it, and save it.
 
@@ -113,11 +148,9 @@ def add_course_style(session: Session, profile: SubjectProfile, text: str) -> Qu
             "A style with this id already exists. Give the new style its own id.",
             detail=f"Taken: {style.id}.",
         )
-    if profile.question_types and style.question_type.value not in profile.question_types:
-        raise DomainRuleError(
-            "This course does not use the style's question type.",
-            detail=f"{style.question_type.value} is not among the course's question types.",
-        )
+    refusal = style_refusal(style, profile)
+    if refusal is not None:
+        raise DomainRuleError(refusal[0], detail=refusal[1])
     problems = check_ids({profile.storage_key: [*existing, style]})
     problems += [p for n in range(len(style.examples)) for p in check_example(style, n)]
     if problems:
@@ -282,7 +315,11 @@ def _prompt(
             "id": style.id,
             "name": style.name,
             "summary": style.summary,
-            "question_type": style.question_type.value,
+            **(
+                {"blueprint_id": style.blueprint_id}
+                if style.blueprint_id
+                else {"question_type": style.question_type.value}
+            ),
             "difficulties": [difficulty.value for difficulty in style.difficulty_range],
             "checked_by": style.checked_by,
             "fits": style.applies_to,
@@ -349,9 +386,7 @@ def suggest_setup(
 
     profile = profile_for_version(session, curriculum_version_id)
     styles = [
-        style
-        for style in styles_for(session, profile)
-        if not profile.question_types or style.question_type.value in profile.question_types
+        style for style in styles_for(session, profile) if style_refusal(style, profile) is None
     ]
     if not styles:
         raise FeatureNotAvailableError(

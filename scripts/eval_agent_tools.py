@@ -201,7 +201,7 @@ class FixedReplies:
             reply = {
                 "slug": "worked_explanation", "name": "Worked explanation",
                 "summary": "A short worked explanation.", "renderer": "markdown",
-                "prompt": "Explain the subtopic with one worked example.", "fits": ["concept"],
+                "prompt": "Explain the subtopic with one worked example.",
                 "guidance_levels": ["worked"], "inputs": ["subtopic", "chunks"], "checks": [],
             }  # fmt: skip
         else:

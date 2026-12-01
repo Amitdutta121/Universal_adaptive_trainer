@@ -60,6 +60,8 @@ from app.persistence.models import (
     QuestionSetAliasRow,
     QuestionSetupRow,
     QuestionSubtopicRow,
+    QuizQuestionRow,
+    QuizRow,
     StudentAttemptRow,
     StudentRow,
     StudentSubtopicWeaknessRow,
@@ -129,6 +131,36 @@ ALLOWLIST: dict[tuple[str, str], str] = {
         "code; not part of M2)"
     ),
     ("GET", "/api/question-sets/{set_version_id}"): "public join lobby; same known gap as above",
+    ("GET", "/api/question-sets/{set_version_id}/syllabus"): (
+        "public join lobby's syllabus (ADR-085); mastery only for the token's own learner"
+    ),
+    # The static quiz link (ADR-084) is public like the classroom link and reads published
+    # quizzes only; a draft is a 404 (test_quizzes.py). Same known gap: sequential ids.
+    ("GET", "/api/student-quizzes/courses/{course_id}"): "public quiz link; published only",
+    ("GET", "/api/student-quizzes/{quiz_id}"): "public quiz link; published only",
+    ("GET", "/api/student-quizzes/{quiz_id}/topics/{topic_id}"): (
+        "public quiz link; published only, no answer key"
+    ),
+    ("POST", "/api/student-quizzes/{quiz_id}/questions/{quiz_question_id}/answer"): (
+        "public quiz link; marks one answer of a published quiz, stores nothing"
+    ),
+    ("POST", "/api/student-quizzes/{quiz_id}/questions/{quiz_question_id}/run"): (
+        "public quiz link; runs a student's Python for a published quiz, stores nothing"
+    ),
+    # Study participant accounts (ADR-090): public signup/login, then everything is keyed by the
+    # participant's own `atstudy` cookie, never by an id in the request (test_study_accounts.py).
+    ("POST", "/api/study/{course_id}/signup"): "public; creates a new participant, reads nothing",
+    ("POST", "/api/study/{course_id}/login"): "public; checks a password, 401 alike for misses",
+    ("POST", "/api/study/{course_id}/logout"): "ends the caller's own study session only",
+    ("POST", "/api/study/{course_id}/password/forgot"): (
+        "public; the same 202 whether or not the email has an account; mails that account only"
+    ),
+    ("POST", "/api/study/{course_id}/password/reset"): (
+        "public; acts only on the participant its single-use emailed token names, in this course"
+    ),
+    ("GET", "/api/study/{course_id}/me"): "returns the cookie's own participant only",
+    ("PUT", "/api/study/{course_id}/steps/{step}"): "changes the cookie's own participant only",
+    ("POST", "/api/study/{course_id}/learner"): "the cookie's own participant's learner only",
     # Model settings are instance-wide by design (Task 41-42): no account owns them, keys are
     # masked, and every write needs a superuser (test_settings_api.py).
     ("GET", "/api/settings"): "instance-wide model settings; keys masked; no account data",
@@ -167,6 +199,7 @@ BODIES: dict[tuple[str, str], Any] = {
     ("POST", "/api/questions/{question_id}/review"): {"decision": "approve"},
     ("PATCH", "/api/custom-judges/{judge_id}"): {"enabled": False},
     ("POST", "/api/attempts/{attempt_id}/answer"): {"answer": "true"},
+    ("POST", "/api/attempts/{attempt_id}/run"): {"code": "print(1)"},
     ("PUT", "/api/judge-prompts/{metric}"): {"system_prompt": "Taken"},
     ("POST", "/api/generation-runs"): {
         "target": {
@@ -204,6 +237,21 @@ BODIES: dict[tuple[str, str], Any] = {
         "dry_run": True,
     },
     ("PUT", "/api/experimental/recipes/{row_id}"): {"yaml": EXPERIMENTAL_RECIPE},
+    ("PUT", "/api/quizzes/{quiz_id}/questions/{quiz_question_id}"): {
+        "subtopic_id": 1,  # the quiz is checked first; its id is the probe
+        "question_type": "multiple_choice",
+        "content": {"prompt": "Taken", "options": ["a", "b"], "correct_option_index": 0},
+    },
+    ("PATCH", "/api/quizzes/{quiz_id}"): {"title": "Taken"},
+    ("POST", "/api/quizzes/{quiz_id}/questions"): {
+        "questions": [
+            {
+                "subtopic_id": 1,
+                "question_type": "multiple_choice",
+                "content": {"prompt": "Taken", "options": ["a", "b"], "correct_option_index": 0},
+            }
+        ]
+    },
     ("PUT", "/api/agent/threads/{thread_id}"): {
         "messages": [{"id": "m1", "role": "user", "content": "Taken"}]
     },
@@ -256,6 +304,8 @@ PATH_IDS = {
     "row_id": "experimental_recipe",
     "block_id": "tutorial_block",
     "thread_id": "agent_thread",
+    "quiz_id": "quiz",
+    "quiz_question_id": "quiz_question",
     # ``round-<id>``: A's question round, as the Jobs panel addresses it.
     "job_id": "job",
 }
@@ -317,6 +367,9 @@ class Seed:
     tutorial_block: int = 0
     #: A's saved chat with the course assistant ("" for the other content sets).
     agent_thread: str = ""
+    #: A's static quiz and one of its questions (0 for the other content sets).
+    quiz: int = 0
+    quiz_question: int = 0
 
 
 # ---------------------------------------------------------------- accounts and seed
@@ -390,12 +443,35 @@ def seed(alice: TestClient, session: Session) -> Seed:
         messages=[{"id": "m1", "role": "user", "content": f"{SECRET} chat"}],
     )
     session.add(thread)
+    quiz = QuizRow(
+        course_id=course_id,
+        curriculum_version_id=rows.version,
+        title=f"{SECRET} quiz",
+        status="published",
+        questions=[
+            QuizQuestionRow(
+                subtopic_id=rows.subtopic,
+                question_type="multiple_choice",
+                prompt=f"{SECRET} quiz question",
+                content={
+                    "prompt": f"{SECRET} quiz question",
+                    "options": ["a", "b"],
+                    "correct_option_index": 0,
+                    "explanation": f"{SECRET} feedback",
+                },
+                explanation=f"{SECRET} feedback",
+            )
+        ],
+    )
+    session.add(quiz)
     session.add(QuestionSetAliasRow(alias=f"taxonomy-{rows.version}", set_version_id=rows.qset))
     session.add(QuestionSetAliasRow(alias="prod", set_version_id=rows.qset))
     session.commit()
     assert owner.id is not None
     rows.guideline = guideline.id
     rows.agent_thread = thread.id
+    rows.quiz = quiz.id
+    rows.quiz_question = quiz.questions[0].id
 
     edited = alice.put(
         "/api/judge-prompts/issues",
@@ -795,6 +871,7 @@ def test_another_account_changes_nothing_of_the_owners(
         "/api/students",
         "/api/counts",
         f"/api/agent/threads/{seed.agent_thread}",
+        f"/api/quizzes/{seed.quiz}",
     ]
     before = [alice.get(url, headers=headers).json() for url in reads]
 

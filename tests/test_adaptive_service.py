@@ -243,7 +243,7 @@ class TestSequentialProgression:
 
     def test_mastering_a_topic_advances_to_the_next_one(self, session: Session) -> None:
         bank = _sequential_bank(session, topics=2)
-        StudentStateRepository(session).record_mastery(bank.student_id, bank.topic_ids[0], 0.9)
+        StudentStateRepository(session).record_mastery(bank.student_id, bank.topic_ids[0], 0.97)
         session.commit()
 
         served = AdaptiveTrainingEngine(session).serve_next(bank.run.id)
@@ -274,8 +274,8 @@ class TestSequentialProgression:
     def test_finishing_every_topic_ends_the_session(self, session: Session) -> None:
         bank = _sequential_bank(session, topics=2)
         state = StudentStateRepository(session)
-        state.record_mastery(bank.student_id, bank.topic_ids[0], 0.9)
-        state.record_mastery(bank.student_id, bank.topic_ids[1], 0.9)
+        state.record_mastery(bank.student_id, bank.topic_ids[0], 0.97)
+        state.record_mastery(bank.student_id, bank.topic_ids[1], 0.97)
         session.commit()
 
         with pytest.raises(CurriculumCompletedError):
@@ -437,16 +437,39 @@ class TestDifficulty:
         assert served.attempt.served_difficulty is Difficulty.EASY
         assert served.fallback_used is False
 
-    def test_high_mastery_ends_a_single_topic_curriculum_instead_of_escalating(
+    def test_high_mastery_is_served_hard_before_the_topic_retires(
         self, session: Session
     ) -> None:
-        """0.9 mastery would request HARD, but it is also past
-        TOPIC_ADVANCE_CEILING, so sequential progression retires the topic
-        first -- with only one topic, that ends the run instead (see
-        TestSequentialProgression for the multi-topic case).
-        """
+        """0.9 mastery is in the HARD band and still short of TOPIC_ADVANCE_CEILING
+        (ADR-094), so auto mode serves a hard question rather than moving on."""
         bank = _bank(session, difficulty=Difficulty.HARD)
         StudentStateRepository(session).record_mastery(bank.student_id, bank.topic_id, 0.9)
+        session.commit()
+
+        served = AdaptiveTrainingEngine(session).serve_next(bank.run.id)
+        assert served.attempt.requested_difficulty is Difficulty.HARD
+        assert served.attempt.served_difficulty is Difficulty.HARD
+
+    def test_a_missed_subtopic_is_served_one_level_easier(self, session: Session) -> None:
+        """ADR-097: topic mastery asks for HARD, the subtopic was missed, so MEDIUM."""
+        bank = _bank(session, difficulty=Difficulty.MEDIUM)
+        state = StudentStateRepository(session)
+        state.record_mastery(bank.student_id, bank.topic_id, 0.9)
+        state.record_weakness(bank.student_id, bank.subtopic_ids[0], 0.625)
+        session.commit()
+
+        served = AdaptiveTrainingEngine(session).serve_next(bank.run.id)
+        assert served.attempt.requested_difficulty is Difficulty.MEDIUM
+        assert served.attempt.served_difficulty is Difficulty.MEDIUM
+        assert served.fallback_used is False
+
+    def test_mastery_past_the_ceiling_ends_a_single_topic_curriculum(
+        self, session: Session
+    ) -> None:
+        """Past TOPIC_ADVANCE_CEILING the topic retires; with only one topic, that ends
+        the run (see TestSequentialProgression for the multi-topic case)."""
+        bank = _bank(session, difficulty=Difficulty.HARD)
+        StudentStateRepository(session).record_mastery(bank.student_id, bank.topic_id, 0.97)
         session.commit()
 
         with pytest.raises(CurriculumCompletedError):

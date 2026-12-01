@@ -58,6 +58,7 @@ from app.tutorials.renderers import (
     payload_problems,
     stepper_html,
     stepper_problems,
+    writer_guide,
 )
 from app.tutorials.schema import RecipeCheck, RecipeInput, RecipeTool, TutorialRecipe
 from app.tutorials.tools.python_trace import TraceResult, python_trace
@@ -81,14 +82,20 @@ GUIDANCE = {
         "step or two for the student to work out, saying what to look at."
     ),
     GuidanceLevel.CUE: (
-        "CUE: the student nearly has it. One short reminder of the key idea, no worked solution."
+        "CUE: the student nearly has it. One short reminder of the key idea, no worked solution: "
+        "at most two sentences of text, or a diagram or chart of at most three elements. No "
+        "table, no list, no code example."
     ),
 }
 
 SYSTEM = (
     "You write one short tutorial block for a student of an introductory course. Teach only "
     "what the book excerpts teach, in their terms. Follow the recipe's instructions and the "
-    "guidance level exactly, and answer only in the requested structure."
+    "guidance level exactly, and answer only in the requested structure. The guidance level "
+    "decides how much the block shows: where the recipe asks for more than the level allows, "
+    "the level wins and the recipe's format is shrunk to fit it. What the renderer draws wins "
+    "over the recipe too: never write what it says it cannot show, such as the output or "
+    "a step-by-step trace of code that is not run."
 )
 
 _DRAFTS: dict[TutorialRenderer, type[BaseModel]] = {
@@ -178,7 +185,6 @@ def build_prompt(
     parts = [
         f"Recipe: {recipe.name}. {recipe.summary}",
         recipe.prompt.strip(),
-        f"Guidance level: {GUIDANCE[level]}",
         f"Subtopic: {subtopic}",
         "Book excerpts:",
         *(f"[{n}] {heading}\n{text}" for n, (heading, text) in enumerate(excerpts, start=1)),
@@ -191,6 +197,10 @@ def build_prompt(
         )
         if trace is not None:
             parts.append(f"Running it printed:\n{trace.stdout or '(nothing)'}")
+    stepper = recipe.tool is RecipeTool.PYTHON_TRACE
+    parts.append(f"What the renderer draws: {writer_guide(recipe.renderer, stepper=stepper)}")
+    # Last, so it is read after the recipe's shape and overrides it (see SYSTEM).
+    parts.append(f"Guidance level: {GUIDANCE[level]}")
     return "\n\n".join(parts)
 
 

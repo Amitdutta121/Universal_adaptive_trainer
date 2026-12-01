@@ -14,14 +14,16 @@ const DESIGN: CourseDesign = {
   styles: [
     {
       name: "Trace A* by hand",
-      question_type: "Multiple choice",
+      blueprint_id: "text_mcq",
+      blueprint: "Multiple choice",
       summary: "Pick the next node A* expands.",
       new: true,
       used_by: 2,
     },
     {
       name: "Spot the wrong search claim",
-      question_type: "True / false",
+      blueprint_id: "text_tf",
+      blueprint: "True or false",
       summary: "Judge one claim about a search algorithm.",
       new: false,
       reused_from: "Catch a common misconception",

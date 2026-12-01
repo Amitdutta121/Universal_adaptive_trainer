@@ -67,8 +67,17 @@ class ProgramRun:
         return not self.problems
 
 
-def program_problems(source: str, *, allowed_modules: Collection[str], max_chars: int) -> list[str]:
-    """Static checks before anything runs: size, syntax, ``generate``, imports and calls."""
+def program_problems(
+    source: str,
+    *,
+    allowed_modules: Collection[str],
+    max_chars: int,
+    entry_point: str | None = "generate",
+) -> list[str]:
+    """Static checks before anything runs: size, syntax, ``entry_point``, imports and calls.
+
+    ``entry_point=None`` is for a plain script that prints its result (an answer check).
+    """
     if len(source) > max_chars:
         return [f"the program is {len(source)} characters; the limit is {max_chars}"]
     try:
@@ -76,8 +85,10 @@ def program_problems(source: str, *, allowed_modules: Collection[str], max_chars
     except SyntaxError as error:
         return [f"the program does not parse: line {error.lineno}: {error.msg}"]
     problems: list[str] = []
-    if not any(isinstance(node, ast.FunctionDef) and node.name == "generate" for node in tree.body):
-        problems.append("the program must define a top-level function generate(seed)")
+    if entry_point is not None and not any(
+        isinstance(node, ast.FunctionDef) and node.name == entry_point for node in tree.body
+    ):
+        problems.append(f"the program must define a top-level function {entry_point}(seed)")
     for node in ast.walk(tree):
         names: list[str] = []
         if isinstance(node, ast.Import):

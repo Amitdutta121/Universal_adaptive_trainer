@@ -16,13 +16,17 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Check, CircleAlert, Loader2 } from "lucide-react";
 import { useEffect } from "react";
 import { z } from "zod";
-import type { QuestionFigure } from "@/lib/api/types";
 import { QuestionBody } from "@/components/question-body";
+import { AnswerFieldsKey } from "@/components/question-setup/example-question";
+import type { QuestionFigure, ResponseType, Stimulus } from "@/lib/api/types";
 import { useChatAsk } from "./chat-ask";
 import { type CourseDesign, DesignCard } from "./design-card";
+import { QuizCard, type SavedQuiz } from "./quiz-card";
 
 export type StyleSample = {
   prompt: string;
+  /** Blueprint styles (ADR-086): what the student reads beside the prompt. */
+  stimulus?: Stimulus | null;
   figure?: QuestionFigure | null;
   code?: string | null;
 };
@@ -53,6 +57,8 @@ function refusalOf(result: string | undefined): string | null {
 const LABELS: Record<string, string> = {
   import_material: "Import material",
   search_web: "Search the web",
+  search_material: "Search the course material",
+  read_material: "Read the course material",
   propose_curriculum: "Draft a syllabus",
   design_curriculum: "Plan the syllabus",
   suggest_styles: "Suggest question styles",
@@ -79,6 +85,10 @@ const LABELS: Record<string, string> = {
   subject_options: "Read the subjects",
   set_course_subject: "Set the subject",
   draft_style: "Draft a question style",
+  list_quizzes: "Read the quizzes",
+  create_quiz: "Save a quiz draft",
+  add_quiz_questions: "Add quiz questions",
+  publish_quiz: "Publish a quiz",
 };
 
 /** Tools that change the course; the Studio's cached reads are refetched when one completes. */
@@ -93,7 +103,13 @@ const WRITES = new Set([
   "run_generation",
   "save_recipe",
   "decide_recipe",
+  "create_quiz",
+  "add_quiz_questions",
+  "publish_quiz",
 ]);
+
+/** Tools whose result is a quiz (`SavedQuiz`), rendered as a card with a preview. */
+const QUIZ_TOOLS = ["create_quiz", "add_quiz_questions", "publish_quiz"] as const;
 
 /** Housekeeping the agent does on its own; the professor sees no line for these. */
 const SILENT = new Set(["subject_options", "set_course_subject"]);
@@ -157,6 +173,7 @@ export function StyleComparison({ styles }: { styles: ComparedStyle[] }) {
             <div key={example.prompt} className="mt-2 rounded-md bg-muted p-1.5">
               <QuestionBody
                 prompt={example.prompt}
+                stimulus={example.stimulus}
                 figure={example.figure}
                 className="space-y-2"
                 promptClassName="space-y-1 leading-normal"
@@ -173,6 +190,8 @@ export function StyleComparison({ styles }: { styles: ComparedStyle[] }) {
 }
 
 type DraftedExample = StyleSample & {
+  /** Blueprint styles: the response's answer fields. */
+  answer_fields?: Record<string, unknown>;
   options?: { text: string; correct?: boolean }[];
   lines?: string[];
   answer?: string | null;
@@ -182,7 +201,11 @@ export type DraftedStyle = {
   id: string;
   name: string;
   summary: string;
-  question_type: string;
+  /** The blueprint the style is (ADR-086); absent on a legacy style. */
+  blueprint_id?: string | null;
+  /** How the style's questions are answered (the API's `QuestionStyle.response_type`). */
+  response_type?: ResponseType | null;
+  question_type?: string | null;
   difficulty_range: string[];
   checked_by: string;
   examples: DraftedExample[];
@@ -195,7 +218,12 @@ export function DraftedStyleCard({ style, problems }: { style: DraftedStyle; pro
       <div className="flex items-baseline justify-between gap-2">
         <h4 className="font-medium text-card-foreground text-sm">{style.name}</h4>
         <span className="shrink-0 text-muted-foreground">
-          {style.question_type.replaceAll("_", " ")} · {style.difficulty_range.join(", ")}
+          {style.blueprint_id ? (
+            <span className="font-mono">{style.blueprint_id}</span>
+          ) : (
+            (style.question_type ?? "").replaceAll("_", " ")
+          )}{" "}
+          · {style.difficulty_range.join(", ")}
         </span>
       </div>
       <p className="mt-0.5 text-muted-foreground">{style.summary}</p>
@@ -204,6 +232,7 @@ export function DraftedStyleCard({ style, problems }: { style: DraftedStyle; pro
         <div key={example.prompt} className="mt-2 rounded-md bg-muted p-2">
           <QuestionBody
                 prompt={example.prompt}
+                stimulus={example.stimulus}
                 figure={example.figure}
                 className="space-y-2"
                 promptClassName="space-y-1 leading-normal"
@@ -229,6 +258,11 @@ export function DraftedStyleCard({ style, problems }: { style: DraftedStyle; pro
                 </li>
               ))}
             </ul>
+          ) : null}
+          {example.answer_fields && Object.keys(example.answer_fields).length > 0 ? (
+            <div className="mt-1">
+              <AnswerFieldsKey fields={example.answer_fields} responseType={style.response_type} />
+            </div>
           ) : null}
           {example.answer && !example.options?.length ? (
             <p className="mt-1">
@@ -326,6 +360,34 @@ export function useAgentToolRenderers() {
     },
     [],
   );
+  // A saved or published quiz shows as a card whose Open previews its questions.
+  for (const quizTool of QUIZ_TOOLS) {
+    // biome-ignore lint/correctness/useHookAtTopLevel: a fixed list, so the hook order never changes
+    useRenderTool(
+      {
+        name: quizTool,
+        parameters: z.object({}).passthrough(),
+        render: ({ status, result, toolCallId, parameters }) => {
+          const saved = status === "complete" ? parse<SavedQuiz>(result) : null;
+          const quizId = saved?.quiz_id ?? Number((parameters as { quiz_id?: unknown }).quiz_id);
+          if (status !== "complete" || refusalOf(result) || !Number.isInteger(quizId))
+            return <ToolStatusLine name={quizTool} status={status} result={result} />;
+          return (
+            <>
+              <RefreshAfterWrite toolCallId={toolCallId} />
+              <ToolStatusLine name={quizTool} status={status} result={result} />
+              <QuizCard
+                quizId={quizId}
+                saved={saved?.quiz_id ? saved : null}
+                publishing={quizTool === "publish_quiz"}
+              />
+            </>
+          );
+        },
+      },
+      [],
+    );
+  }
   useRenderTool(
     {
       name: "*",

@@ -56,6 +56,11 @@ function ProfessorChrome({
 const ASSISTANT_ROUTE = /^\/courses\/\d+\/assistant(\/|$)/;
 
 function StudentChrome({ children, wide }: { children: React.ReactNode; wide: boolean }) {
+  // The quiz link (`/students/quiz/{courseId}/…`) brands itself and links back to its course list.
+  const pathname = usePathname();
+  const quizCourse = /^\/students\/quiz\/(\d+)/.exec(pathname)?.[1] ?? null;
+  // The study page (`/students/study/{courseId}`) brands itself as the study.
+  const studyCourse = /^\/students\/study\/(\d+)/.exec(pathname)?.[1] ?? null;
   return (
     <main className="student-shell min-h-screen">
       <div className="student-shell__backdrop" />
@@ -65,7 +70,17 @@ function StudentChrome({ children, wide }: { children: React.ReactNode; wide: bo
         }
       >
         {/* The session screen puts the brand beside its progress card itself. */}
-        {wide ? null : <StudentBrand />}
+        {wide ? null : studyCourse ? (
+          <StudentBrand
+            title="Learning Study"
+            href={`/students/study/${studyCourse}`}
+            productName={false}
+          />
+        ) : quizCourse ? (
+          <StudentBrand title="Course Quizzes" href={`/students/quiz/${quizCourse}`} />
+        ) : (
+          <StudentBrand />
+        )}
         <div className="student-shell__content">{children}</div>
       </div>
     </main>
@@ -85,7 +100,9 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
   const isStudentRoute = isStudentPath(pathname);
   // A running session puts the tutorial and the question side by side, which
   // needs more than the join form's width.
-  const isStudentSession = pathname.startsWith("/students/join/session/");
+  const isStudentSession =
+    pathname.startsWith("/students/join/session/") ||
+    /^\/students\/quiz\/\d+\/\d+\/learn\//.test(pathname);
   // The login page and the other signed-out account screens (sign up, verify email,
   // forgot/reset password) render full-page (`AuthCard`) and must never sit behind
   // AuthGate itself, or a logged-out visitor could never reach them.

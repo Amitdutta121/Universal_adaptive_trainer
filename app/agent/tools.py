@@ -13,15 +13,16 @@ import uuid
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Annotated, Any, Literal, ParamSpec, TypeVar
+from typing import Annotated, Any, Literal, ParamSpec, TypeVar, Union
 
-from pydantic import BaseModel, Field, TypeAdapter
+from pydantic import BaseModel, Discriminator, Field, Tag, TypeAdapter
 from pydantic_ai import FunctionToolset, RunContext
 from sqlalchemy.orm import Session
 
 from app import course_design
 from app.agent.approvals import APPROVAL_REQUIRED, PlannedRun, open_plan, store_plan
 from app.assessment import catalog
+from app.assessment.blueprints import BLUEPRINTS, BLUEPRINTS_BY_ID, compose_draft_model
 from app.course_design.approve import ApprovedDesign, approve_design
 from app.courses.overview import course_progress
 from app.curriculum import TaxonomyImportService, TreeUpdate
@@ -36,10 +37,12 @@ from app.jobs.queue import JobQueue
 from app.llm.client import StructuredLLMClient, get_structured_client
 from app.persistence.models import BookRow, CourseRow, QuestionSetupRow
 from app.persistence.repositories import ChunkRepository, CurriculumRepository
+from app.quizzes import service as quiz_service
+from app.quizzes.schemas import QuizDetailOut, QuizQuestionIn
 from app.retrieval.chunks import ChunkEmbeddingStore, ChunkRetriever, course_book_ids
 from app.retrieval.embedder import Embedder
 from app.styles import drafting as style_drafting
-from app.styles.library import get_library
+from app.styles.library import allowed_blueprint_ids, get_library
 from app.styles.schema import SetupSuggestion
 from app.subjects import profile_for_course_id
 from app.tutorials import experimental
@@ -234,11 +237,11 @@ def propose_curriculum(ctx: RunContext[AgentDeps], brief: DraftBrief) -> Curricu
 
 class DesignStyleView(BaseModel):
     name: str
-    #: The question type as the professor sees it.
-    question_type: str
+    #: The registered blueprint (ADR-086) every question of the style is.
+    blueprint_id: str
+    #: The blueprint as the professor sees it ("Predict the output (choice)").
+    blueprint: str
     summary: str
-    #: The figure each question shows the student, as the professor sees it; ``None`` for none.
-    figure: str | None = None
     #: True when it would be drafted on approval; false when the course already has it.
     new: bool
     #: A reused style's own name, when it was written for another course.
@@ -286,6 +289,12 @@ class CourseDesignView(BaseModel):
     topics: list[DesignTopicView]
     #: Syllabus parts left outside the app: always tell the professor.
     out_of_scope: list[str]
+    #: Set by suggest_styles / suggest_recipes only: the names this step added and removed,
+    #: and what its plan proposed that the checks left out, with why. Report these, not the
+    #: change you asked for.
+    added: list[str] = []
+    removed: list[str] = []
+    dropped: list[str] = []
 
 
 _FORM_LABELS = {
@@ -297,9 +306,9 @@ _FORM_LABELS = {
 }
 
 
-def _figure_label(kind: str) -> str | None:
-    figure = catalog.FIGURE_KINDS_BY_ID.get(kind)
-    return figure.label if figure is not None else None
+def _blueprint_label(blueprint_id: str) -> str:
+    blueprint = BLUEPRINTS_BY_ID.get(blueprint_id)
+    return blueprint.label if blueprint is not None else blueprint_id
 
 
 def design_view(design) -> CourseDesignView:
@@ -335,9 +344,9 @@ def design_view(design) -> CourseDesignView:
         styles=[
             DesignStyleView(
                 name=s.name,
-                question_type=catalog.TYPES_BY_ID[s.question_type].label,
+                blueprint_id=s.blueprint_id,
+                blueprint=_blueprint_label(s.blueprint_id),
                 summary=s.summary,
-                figure=_figure_label(s.figure),
                 new=s.existing_id is None,
                 reused_from=s.original_name,
                 used_by=style_use[s.key],
@@ -402,13 +411,21 @@ def suggest_styles(
     Picks as few styles as the curriculum needs, reusing the course's own where they fit, and
     which ones each subtopic uses. Pass the professor's ``change`` to revise them; the rest of
     the design is kept. One model call; can run alongside suggest_recipes.
+
+    The result's ``added``, ``removed`` and ``dropped`` say what this step actually did. Tell
+    the professor from them, never from your ``change``: anything you asked for that is not in
+    ``added`` was not made; say so, with the reason in ``dropped`` when there is one.
     """
     deps = ctx.deps
     design = course_design.get_design(design_id, deps.course_id)
-    return design_view(
-        course_design.suggest_styles(
-            design, _catalogue(deps), change=change, client=deps.setup_client
-        )
+    updated = course_design.suggest_styles(
+        design, _catalogue(deps), change=change, client=deps.setup_client
+    )
+    return _with_step_outcome(
+        design_view(updated),
+        before=[s.name for s in design.styles],
+        after=[s.name for s in updated.styles],
+        dropped=updated.style_dropped,
     )
 
 
@@ -421,13 +438,34 @@ def suggest_recipes(
     Picks as few recipes as the curriculum needs, reusing the course's own where they fit, and
     which ones each subtopic uses. Pass the professor's ``change`` to revise them; the rest of
     the design is kept. One model call; can run alongside suggest_styles.
+
+    The result's ``added``, ``removed`` and ``dropped`` say what this step actually did. Tell
+    the professor from them, never from your ``change``: anything you asked for that is not in
+    ``added`` was not made; say so, with the reason in ``dropped`` when there is one.
     """
     deps = ctx.deps
     design = course_design.get_design(design_id, deps.course_id)
-    return design_view(
-        course_design.suggest_recipes(
-            design, _catalogue(deps), change=change, client=deps.setup_client
-        )
+    updated = course_design.suggest_recipes(
+        design, _catalogue(deps), change=change, client=deps.setup_client
+    )
+    return _with_step_outcome(
+        design_view(updated),
+        before=[r.name for r in design.recipes],
+        after=[r.name for r in updated.recipes],
+        dropped=updated.recipe_dropped,
+    )
+
+
+def _with_step_outcome(
+    view: CourseDesignView, *, before: list[str], after: list[str], dropped: list[str]
+) -> CourseDesignView:
+    """``view`` with what one suggest step added, removed and dropped, by name."""
+    return view.model_copy(
+        update={
+            "added": [name for name in after if name not in before],
+            "removed": [name for name in before if name not in after],
+            "dropped": list(dropped),
+        }
     )
 
 
@@ -778,7 +816,9 @@ def set_course_subject(
     Asking for what the course already has changes nothing and returns ``changed`` false.
 
     Only before the course has questions or styles of its own. Without ``question_types``
-    the course takes the subject's default types. Ids come from ``subject_options``.
+    the course takes the subject's default types. Ids come from ``subject_options``. A course
+    with blueprints (``course_overview``) keeps them: its styles are designed on blueprints,
+    so leave ``question_types`` out for it.
     """
     deps = ctx.deps
     if deps.course_id is None:
@@ -820,12 +860,15 @@ class StyleDraftOut(BaseModel):
 
 @tool
 def draft_style(
-    ctx: RunContext[AgentDeps], description: str, current_yaml: str = ""
+    ctx: RunContext[AgentDeps], description: str, current_yaml: str = "", blueprint_id: str = ""
 ) -> StyleDraftOut:
     """Draft a question style from the professor's words, or revise ``current_yaml``.
 
-    One model call. The draft is checked like a saved style: its two examples go through
-    their question type's checks and grader. Saves nothing; show it, then ``save_style``.
+    Every style is one question blueprint (app_capabilities lists them). Pass ``blueprint_id``
+    to fix it; leave it empty to let the drafter pick one of the course's. One model call. The
+    draft is checked like a saved style: its two examples go through the blueprint's
+    deterministic checks (code is run where the blueprint verifies by running it). Saves
+    nothing; show it, then ``save_style``.
     """
     deps = ctx.deps
     with deps.session_factory() as session:
@@ -835,6 +878,7 @@ def draft_style(
             deps.setup_client or get_structured_client(),
             description,
             current_yaml or None,
+            blueprint_id=blueprint_id.strip() or None,
         )
     return StyleDraftOut(
         yaml=result.yaml,
@@ -1002,8 +1046,12 @@ class CourseOverview(BaseModel):
     #: What the professor calls it. ``custom`` means no preset: the course's own styles and
     #: recipes carry the subject, and the prompts are named after the course.
     subject_name: str
-    #: ``{"id", "label"}``: say the label, pass the id.
+    #: ``{"id", "label"}``: say the label, pass the id. A legacy course's formats; a course
+    #: with ``blueprints`` designs every style on one of those instead.
     question_types: list[dict[str, str]]
+    #: ``{"id", "label"}``: the question blueprints the course enabled (ADR-086), which every
+    #: new style is built on; empty for a legacy course.
+    blueprints: list[dict[str, str]] = []
     #: Styles the course can use: its subject's library plus the ones made for it.
     style_count: int
     books: list[dict[str, Any]]
@@ -1023,7 +1071,8 @@ class CourseOverview(BaseModel):
 @tool
 def course_overview(ctx: RunContext[AgentDeps]) -> CourseOverview:
     """Where the course stands: its setup steps done and the next one, question and student
-    counts, subject, question types, imported material and curriculum versions."""
+    counts, subject, question types and blueprints, imported material and curriculum
+    versions."""
     deps = ctx.deps
     with deps.session_factory() as session:
         # The route already checked the professor may open this course (``X-Course-Id``).
@@ -1058,6 +1107,14 @@ def course_overview(ctx: RunContext[AgentDeps]) -> CourseOverview:
             for type_id in profile.question_types
             if type_id in catalog.TYPES_BY_ID
         ],
+        blueprints=(
+            [
+                {"id": blueprint_id, "label": _blueprint_label(blueprint_id)}
+                for blueprint_id in allowed_blueprint_ids(profile)
+            ]
+            if profile.allowed_blueprints is not None
+            else []
+        ),
         style_count=style_count,
         books=[
             {"id": b.id, "title": b.title, "status": str(b.status), "format": str(b.source_format)}
@@ -1101,6 +1158,7 @@ def preview_styles(
                         "id",
                         "name",
                         "summary",
+                        "blueprint_id",
                         "question_type",
                         "difficulty_range",
                         "figure",
@@ -1481,3 +1539,259 @@ def decide_recipe(
                 curriculum_version_id=curriculum_version_id, approved=approved
             ),
         )
+
+
+# -- Static quizzes (ADR-084) -----------------------------------------------------------------
+
+
+class QuizSyllabusSubtopic(BaseModel):
+    subtopic_id: int
+    name: str
+    description: str | None = None
+
+
+class QuizSyllabusTopic(BaseModel):
+    name: str
+    subtopics: list[QuizSyllabusSubtopic]
+
+
+class QuizzesOverview(BaseModel):
+    """The course's quizzes and the approved syllabus a new quiz is built on."""
+
+    quizzes: list[dict[str, Any]]
+    #: ``None`` when no syllabus is approved yet: a quiz cannot be made before one is.
+    approved_curriculum_version_id: int | None
+    syllabus: list[QuizSyllabusTopic]
+    #: The question types this course uses, ``{"id", "label"}``: quiz questions are of these.
+    question_types: list[dict[str, str]] = []
+    #: The blueprints a quiz question of this course may name (ADR-086): the course's enabled
+    #: ``direct`` ones, ``{"id", "label", "when_to_use"}``. Preferred over question types.
+    blueprints: list[dict[str, str]] = []
+    #: The student quiz link for this course; it lists every published quiz.
+    student_link: str
+
+
+def _claim_free_fields(draft: type[BaseModel]) -> dict[str, Any]:
+    return {
+        name: (field.annotation, field)
+        for name, field in draft.model_fields.items()
+        if name not in ("topic_id", "subtopic_ids")
+    }
+
+
+def _pascal(identifier: str) -> str:
+    return "".join(part.title() for part in identifier.split("_"))
+
+
+_SUBTOPIC = (int, Field(description="The subtopic it checks (list_quizzes)."))
+
+
+def _quiz_question_models() -> tuple[Any, ...]:
+    """One input model per built question type and per ``direct`` blueprint (ADR-086): its
+    draft schema without the taxonomy claim, plus the subtopic and the type or blueprint, so
+    the model is given the exact fields of each. Tagged for :func:`_quiz_question_kind`."""
+    from pydantic import create_model
+
+    from app.question_types import get_type, implemented_types
+
+    models: list[Any] = []
+    for question_type in implemented_types():
+        model = create_model(
+            "Quiz" + _pascal(question_type.value),
+            __doc__=f"A {question_type.value.replace('_', ' ')} quiz question.",
+            question_type=(Literal[question_type.value], ...),  # type: ignore[valid-type]
+            subtopic_id=_SUBTOPIC,
+            **_claim_free_fields(get_type(question_type).draft_model),
+        )
+        models.append(Annotated[model, Tag(question_type.value)])
+    for blueprint in BLUEPRINTS:
+        if blueprint.mode != "direct":
+            continue
+        model = create_model(
+            "QuizBlueprint" + _pascal(blueprint.id),
+            __doc__=f"A {blueprint.label.lower()} quiz question (blueprint {blueprint.id}).",
+            blueprint_id=(Literal[blueprint.id], ...),  # type: ignore[valid-type]
+            subtopic_id=_SUBTOPIC,
+            **_claim_free_fields(compose_draft_model(blueprint)),
+        )
+        models.append(Annotated[model, Tag(blueprint.id)])
+    return tuple(models)
+
+
+def _quiz_question_kind(value: Any) -> str | None:
+    """A quiz question's tag: its ``blueprint_id`` when it names one, else its type."""
+    if isinstance(value, dict):
+        return value.get("blueprint_id") or value.get("question_type")
+    return getattr(value, "blueprint_id", None) or getattr(value, "question_type", None)
+
+
+#: A quiz question of any ``direct`` blueprint or built legacy type (ADR-086), discriminated by
+#: ``blueprint_id`` or, for a legacy type, ``question_type``.
+QuizQuestion = Annotated[
+    Union[_quiz_question_models()],  # type: ignore[valid-type]  # noqa: UP007
+    Discriminator(_quiz_question_kind),
+]
+
+
+def _quiz_inputs(questions: list[Any]) -> list[QuizQuestionIn]:
+    return [
+        QuizQuestionIn(
+            subtopic_id=question.subtopic_id,
+            question_type=getattr(question, "question_type", None),
+            blueprint_id=getattr(question, "blueprint_id", None),
+            content=question.model_dump(
+                mode="json",
+                by_alias=True,
+                exclude_none=True,
+                exclude={"question_type", "blueprint_id", "subtopic_id"},
+            ),
+        )
+        for question in questions
+    ]
+
+
+def _quiz_link(course_id: int | None) -> str:
+    return f"/students/quiz/{course_id}"
+
+
+@tool
+def list_quizzes(ctx: RunContext[AgentDeps]) -> QuizzesOverview:
+    """The course's static quizzes (title, status, question counts), the approved syllabus
+    with its subtopic ids, and the question types the course uses, which ``create_quiz`` and
+    ``add_quiz_questions`` take."""
+    deps = ctx.deps
+    with deps.session_factory() as session:
+        profile = profile_for_course_id(session, deps.course_id)
+        quizzes = quiz_service.list_quizzes(session, deps.course_id)
+        approved = CurriculumRepository(session).get_approved(course_id=deps.course_id)
+        syllabus: list[QuizSyllabusTopic] = []
+        if approved is not None:
+            tree = CurriculumRepository(session).get_with_tree(approved.id)
+            syllabus = [
+                QuizSyllabusTopic(
+                    name=topic.name,
+                    subtopics=[
+                        QuizSyllabusSubtopic(
+                            subtopic_id=sub.id, name=sub.name, description=sub.description
+                        )
+                        for sub in topic.subtopics
+                    ],
+                )
+                for topic in tree.topics
+            ]
+    return QuizzesOverview(
+        quizzes=[
+            {
+                "quiz_id": quiz.id,
+                "title": quiz.title,
+                "status": quiz.status,
+                "questions": quiz.question_count,
+                "subtopics_covered": quiz.subtopic_count,
+            }
+            for quiz in quizzes
+        ],
+        approved_curriculum_version_id=approved.id if approved else None,
+        syllabus=syllabus,
+        question_types=[
+            {"id": type_id, "label": catalog.TYPES_BY_ID[type_id].label}
+            for type_id in profile.question_types
+            if type_id in catalog.TYPES_BY_ID
+        ],
+        blueprints=[
+            {"id": bp.id, "label": bp.label, "when_to_use": bp.when_to_use}
+            for blueprint_id in profile.allowed_blueprints or ()
+            if (bp := BLUEPRINTS_BY_ID.get(blueprint_id)) is not None and bp.mode == "direct"
+        ],
+        student_link=_quiz_link(deps.course_id),
+    )
+
+
+class SavedQuiz(BaseModel):
+    quiz_id: int
+    title: str
+    status: str
+    question_count: int
+    subtopic_count: int
+    #: Subtopics of the syllabus with no question in this quiz yet.
+    subtopics_without_questions: list[str]
+
+
+def _saved_quiz(detail: QuizDetailOut) -> SavedQuiz:
+    return SavedQuiz(
+        quiz_id=detail.id,
+        title=detail.title,
+        status=detail.status,
+        question_count=detail.question_count,
+        subtopic_count=detail.subtopic_count,
+        subtopics_without_questions=[
+            sub.name for topic in detail.topics for sub in topic.subtopics if not sub.question_count
+        ],
+    )
+
+
+@tool
+def create_quiz(
+    ctx: RunContext[AgentDeps],
+    title: str,
+    questions: list[QuizQuestion],
+    description: str | None = None,
+    curriculum_version_id: int | None = None,
+) -> SavedQuiz:
+    """Save a new static quiz as a draft, with the questions you wrote, of any of the course's
+    question types (``list_quizzes``), each with exactly that type's fields.
+
+    Students do not see a draft; the professor edits, deletes or publishes it on the Quizzes
+    page, or you publish it with ``publish_quiz``. Each question names a ``subtopic_id`` from
+    ``list_quizzes``'s syllabus; ``prompt`` and ``explanation`` are Markdown (code in fenced
+    blocks); ``explanation`` is the feedback every student sees after answering. Questions are
+    checked as bank questions are (code runs, expected output matches, tests pass); a failed
+    check is returned as an error naming the question number: fix that question and retry.
+    ``description`` is shown to students under the title: one line on what the quiz covers,
+    never its status. ``curriculum_version_id`` defaults to the approved syllabus.
+    """
+    deps = ctx.deps
+    with deps.session_factory() as session:
+        if curriculum_version_id is None:
+            approved = CurriculumRepository(session).get_approved(course_id=deps.course_id)
+            if approved is None:
+                raise DomainRuleError("Approve a syllabus before making a quiz.")
+            curriculum_version_id = approved.id
+        detail = quiz_service.create_quiz(
+            session,
+            deps.course_id,
+            curriculum_version_id=curriculum_version_id,
+            title=title,
+            description=description,
+            questions=_quiz_inputs(questions),
+            shuffle=True,
+        )
+    return _saved_quiz(detail)
+
+
+@tool
+def add_quiz_questions(
+    ctx: RunContext[AgentDeps], quiz_id: int, questions: list[QuizQuestion]
+) -> SavedQuiz:
+    """Add questions of any of the course's types to an existing quiz; each goes last in its
+    subtopic. Checked as in ``create_quiz``."""
+    deps = ctx.deps
+    with deps.session_factory() as session:
+        detail = quiz_service.add_questions(
+            session, deps.course_id, quiz_id, _quiz_inputs(questions), shuffle=True
+        )
+    return _saved_quiz(detail)
+
+
+class PublishedQuiz(SavedQuiz):
+    #: The course's student quiz link; it lists every published quiz.
+    student_link: str
+
+
+@tool
+def publish_quiz(ctx: RunContext[AgentDeps], quiz_id: int) -> PublishedQuiz:
+    """Put a quiz on the course's student quiz link. Waits for approval. Needs one question."""
+    deps = ctx.deps
+    with deps.session_factory() as session:
+        detail = quiz_service.set_published(session, deps.course_id, quiz_id, True)
+    link = _quiz_link(deps.course_id)
+    return PublishedQuiz(**_saved_quiz(detail).model_dump(), student_link=link)

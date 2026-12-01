@@ -40,6 +40,7 @@ from app.domain.questions import Question, QuestionCheck
 from app.evaluation import MetricStatus, PedagogicalEvaluation, PedagogicalJudge
 from app.evaluation import custom as custom_judges
 from app.evaluation.custom import CustomJudgeResult, CustomRule
+from app.evaluation.schema import PedagogicalEvalStatus
 from app.evaluation.severity import (
     borderline_notes,
     difficulty_is_clear,
@@ -65,6 +66,28 @@ BLIND_SOLVE_CHECK = "blind_solve"
 
 #: How much of the duplicate's text the correction quotes.
 DUPLICATE_QUOTE_CHARS = 400
+#: How many of the existing questions a duplicate resembles are given back, in full, with the
+#: retry (ADR-100), and how much of each.
+DUPLICATES_SHOWN = 3
+DUPLICATE_SHOWN_CHARS = 1500
+#: Recorded as the evaluation of a question generated with the AI judges off (ADR-100).
+JUDGES_OFF_REASON = "AI judges are off for live questions (ADR-100)."
+
+
+def _duplicate_correction(matches: Sequence[SimilarMatch]) -> str:
+    """The retry instruction for a duplicate: the existing questions it resembles, in full."""
+    shown = "\n\n".join(
+        f"Existing question {index} (similarity {match.score:.2f}):\n"
+        f"{match.text[:DUPLICATE_SHOWN_CHARS]}"
+        for index, match in enumerate(matches[:DUPLICATES_SHOWN], start=1)
+    )
+    return (
+        "Your question is too similar to questions that already exist:\n\n"
+        f"{shown}\n\n"
+        "Generate a new question that asks something different from all of them: a different "
+        "case, a different use of the idea, or a different mistake to catch. Do not reword "
+        "these questions."
+    )
 
 
 class SimilarMatch(Protocol):
@@ -173,7 +196,7 @@ class RoundReview:
 
     def __init__(
         self,
-        judge: PedagogicalJudge,
+        judge: PedagogicalJudge | None,
         rules: Sequence[CustomRule],
         *,
         spec: QuestionSpec,
@@ -231,14 +254,14 @@ class RoundReview:
         # Before the judges: a duplicate is retried anyway, so judging it would be wasted.
         if self._duplicates is not None:
             self.last_similar = list(self._duplicates(question))
-            duplicate = next((match for match in self.last_similar if match.duplicate), None)
+            duplicates = [match for match in self.last_similar if match.duplicate]
+            duplicate = duplicates[0] if duplicates else None
             if duplicate is not None and number < self._max_attempts:
                 return [
                     _failed(
                         DUPLICATE_CHECK,
                         f"it is too similar to: {duplicate.text[:DUPLICATE_QUOTE_CHARS]}",
-                        "Write a question that asks something different, not the same "
-                        "question reworded.",
+                        _duplicate_correction(duplicates),
                     )
                 ]
             nearest = next((match for match in self.last_similar if not match.duplicate), None)
@@ -258,11 +281,19 @@ class RoundReview:
                         ]
 
         failed: list[QuestionCheck] = []
-        evaluation = self._judge.evaluate(question)
+        # With the judges off (live questions, ADR-100) the evaluation records that none ran.
+        judged = self._judge is not None
+        evaluation = (
+            self._judge.evaluate(question)
+            if self._judge is not None
+            else PedagogicalEvaluation(
+                status=PedagogicalEvalStatus.SKIPPED, skip_reason=JUDGES_OFF_REASON
+            )
+        )
         self.last_evaluation = evaluation
 
         difficulty = evaluation.metric(JudgeMetricId.DIFFICULTY)
-        if (
+        if judged and (
             difficulty is None
             or difficulty.status is not MetricStatus.COMPLETED
             or (
@@ -279,7 +310,9 @@ class RoundReview:
                 )
             )
         elif (
-            difficulty.passed is not True
+            judged
+            and difficulty is not None
+            and difficulty.passed is not True
             and difficulty.proposed_difficulty is not None
             and difficulty.proposed_difficulty is not self._spec.difficulty
         ):
@@ -297,7 +330,7 @@ class RoundReview:
 
         topic = evaluation.metric(JudgeMetricId.SUBTOPIC)
         proposed_ids = list(topic.proposed_subtopic_ids or []) if topic is not None else []
-        if (
+        if judged and (
             topic is None
             or topic.status is not MetricStatus.COMPLETED
             or (topic.passed is not True and not proposed_ids)
@@ -310,7 +343,12 @@ class RoundReview:
                     "not only incidental use of it.",
                 )
             )
-        elif topic.passed is not True and subtopic_is_clear(self._target, proposed_ids):
+        elif (
+            judged
+            and topic is not None
+            and topic.passed is not True
+            and subtopic_is_clear(self._target, proposed_ids)
+        ):
             failed.append(
                 _failed(
                     TOPIC_JUDGE_CHECK,

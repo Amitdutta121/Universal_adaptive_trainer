@@ -1,0 +1,22 @@
+# Third-party libraries installed into Piston's python 3.12.0 runtime (install-packages.ps1).
+# Student and generated code may import these; EXECUTOR_PACKAGES lists their import names.
+# Pinned exactly: output-prediction answers are stored real runs. numpy, pandas and matplotlib
+# must match pyproject.toml so local and sandbox runs print the same output.
+numpy==2.5.4
+pandas==3.1.1
+matplotlib==3.11.2
+# Numerics and statistics (math of CS, ML, data science).
+scipy==1.18.1
+sympy==1.14.0
+# Machine learning and data visualisation (ML, data viz, big data in Python).
+scikit-learn==1.9.1
+seaborn==0.13.2
+# Graphs and data structures (algorithms, networks, data structures).
+networkx==3.7
+sortedcontainers==2.4.0
+# Images (image processing, graphics exercises).
+pillow==13.0.0
+# Cryptography (security courses). Both ship with Piston's python package; pinned here so the
+# set stays explicit.
+cryptography==41.0.5
+pycryptodome==3.19.0

@@ -44,7 +44,7 @@ CURRICULUM = {
 }
 
 CATALOGUE = DesignCatalogue(
-    styles=(ExistingItem("py.concept_check", "Check one concept", "multiple_choice", "Pick."),),
+    styles=(ExistingItem("py.concept_check", "Check one concept", "text_mcq", "Pick."),),
     recipes=(ExistingItem("py.worked", "Worked example", "markdown", "Read it."),),
 )
 
@@ -55,24 +55,24 @@ STYLE_PLAN = {
             "key": "s1",
             "existing_id": "py.concept_check",
             "name": "Pick the right search",
-            "question_type": "coding",
+            "blueprint_id": "code_completion",
             "summary": "Choose the search that fits.",
         },
         {
             "key": "s2",
             "name": "Trace the search",
-            "question_type": "output_prediction",
+            "blueprint_id": "diagram_mcq",
             "summary": "Give the visit order.",
         },
-        # A type the app cannot mark: dropped.
+        # A blueprint that is not registered: dropped.
         {
             "key": "s3",
             "name": "Explain in words",
-            "question_type": "short_explanation",
+            "blueprint_id": "short_explanation",
             "summary": "Write a paragraph.",
         },
         # Never assigned: dropped.
-        {"key": "s4", "name": "Unused", "question_type": "true_false", "summary": "-"},
+        {"key": "s4", "name": "Unused", "blueprint_id": "text_tf", "summary": "-"},
     ],
     "assignments": [
         {"subtopic": "T1.S1", "styles": ["s2", "s3"]},
@@ -130,12 +130,12 @@ def test_a_design_keeps_only_what_the_app_can_make_and_serves_every_subtopic() -
     assert design.out_of_scope == ["Live demos"]
     styles = {s.key: s for s in design.styles}
     assert set(styles) == {"s1", "s2"}
-    # A reused style keeps its real type, shown under a name in this course's terms with the
-    # name it was written under beside it.
-    assert (styles["s1"].name, styles["s1"].original_name, styles["s1"].question_type) == (
+    # A reused style keeps its real blueprint, shown under a name in this course's terms with
+    # the name it was written under beside it.
+    assert (styles["s1"].name, styles["s1"].original_name, styles["s1"].blueprint_id) == (
         "Pick the right search",
         "Check one concept",
-        "multiple_choice",
+        "text_mcq",
     )
     assert styles["s2"].existing_id is None and styles["s2"].original_name is None
     recipes = {r.key: r for r in design.recipes}
@@ -207,6 +207,51 @@ def test_redrafting_the_curriculum_asks_for_styles_and_recipes_again() -> None:
         require_complete(redrafted)
 
 
+def test_the_design_says_what_each_plan_left_out_and_why() -> None:
+    design, _, _ = _design()
+
+    assert design.style_dropped == [
+        "Explain in words: blueprint 'short_explanation' is not a registered blueprint "
+        f"(one of: {', '.join(_offerable())}), so it was left out.",
+        "Unused: not used by any subtopic (the plan gave it to no subtopic), so it was left out.",
+    ]
+    assert design.recipe_dropped[0].startswith("3D scene: form 'unity' is not one the app can")
+
+
+def _offerable() -> list[str]:
+    from app.assessment.blueprints import offerable_blueprints
+
+    return [blueprint.id for blueprint in offerable_blueprints()]
+
+
+def test_a_style_past_the_per_subtopic_limit_is_reported_not_silently_cut() -> None:
+    design, _, _ = _design()
+    many = [
+        {"key": f"s{i}", "name": f"Style {i}", "blueprint_id": "text_tf", "summary": "-"}
+        for i in range(1, 6)
+    ]
+    plan = Planners(
+        styles={
+            "reasoning": "-",
+            "styles": many,
+            # Five for one subtopic: the limit keeps three. s4 also serves T1.S2; s5 nowhere else.
+            "assignments": [
+                {"subtopic": "T1.S1", "styles": ["s1", "s2", "s3", "s4", "s5"]},
+                {"subtopic": "T1.S2", "styles": ["s4"]},
+            ],
+        }
+    )
+
+    revised = suggest_styles(design, CATALOGUE, change="Add more", client=plan)
+
+    assert [s.name for s in revised.styles] == ["Style 1", "Style 2", "Style 3", "Style 4"]
+    assert revised.style_dropped == [
+        "Style 4: kept, but left off 1 subtopic(s) that already had the limit of 3 styles.",
+        "Style 5: not used by any subtopic (cut from 1 subtopic(s) that already had the limit "
+        "of 3 styles), so it was left out.",
+    ]
+
+
 def test_a_design_is_only_found_in_its_own_course() -> None:
     design, _, _ = _design(course_id=5)
     with pytest.raises(NotFoundError):
@@ -253,12 +298,56 @@ def test_the_agent_builds_the_design_step_by_step_and_shows_it_by_name(db) -> No
     view = result_of(messages, "show_design")
 
     assert (view.styles_ready, view.recipes_ready) == (True, True)
-    assert [(s.name, s.question_type, s.new, s.used_by) for s in view.styles] == [
-        ("Trace the search", "Output prediction", True, 3)
+    assert [(s.name, s.blueprint_id, s.blueprint, s.new, s.used_by) for s in view.styles] == [
+        ("Trace the search", "diagram_mcq", "Read the diagram (choice)", True, 3)
     ]
     assert view.recipes[0].form == "Interactive page"
     assert view.topics[0].subtopics[1].styles == ["Trace the search"]
     assert view.out_of_scope == ["Live demos"]
+    # The card's view carries no step outcome; only the suggest results do.
+    assert (view.added, view.removed, view.dropped) == ([], [], [])
+
+
+def test_a_style_revision_reports_what_it_added_removed_and_dropped(db) -> None:
+    with get_session_factory()() as session:
+        course = CourseRow(name="Game AI", subject="custom", owner_id=PROFESSOR_ID,
+                           question_types=["multiple_choice"])  # fmt: skip
+        session.add(course)
+        session.commit()
+        course_id = course.id
+    first = {**STYLE_PLAN, "styles": STYLE_PLAN["styles"][1:2]}  # "Trace the search" only
+    started = result_of(
+        run(
+            ("design_curriculum", {"brief": BRIEF.model_dump()}),
+            course_id=course_id,
+            draft_client=QueuedClient(CURRICULUM),
+        ).all_messages(),
+        "design_curriculum",
+    )
+    ids = {"design_id": started.design_id}
+    run(("suggest_styles", ids), course_id=course_id, setup_client=Planners(first))
+
+    # Asked for two new styles; the plan replaces the old one, and one has no real blueprint.
+    revision = {
+        "reasoning": "-",
+        "styles": [
+            {"key": "a", "name": "Spot the bug", "blueprint_id": "code_debugging", "summary": "-"},
+            {"key": "b", "name": "Explain it", "blueprint_id": "essay", "summary": "-"},
+        ],
+        "assignments": [{"subtopic": "T1.S1", "styles": ["a", "b"]}],
+    }
+    view = result_of(
+        run(
+            ("suggest_styles", {**ids, "change": "Add Spot the bug and Explain it"}),
+            course_id=course_id,
+            setup_client=Planners(revision),
+        ).all_messages(),
+        "suggest_styles",
+    )
+
+    assert view.added == ["Spot the bug"]
+    assert view.removed == ["Trace the search"]
+    assert len(view.dropped) == 1 and view.dropped[0].startswith("Explain it: blueprint")
 
 
 def test_the_agent_is_told_to_plan_with_the_step_tools_and_show_the_card() -> None:
@@ -270,11 +359,20 @@ def test_the_agent_is_told_to_plan_with_the_step_tools_and_show_the_card() -> No
     assert "never describe the design or ask for approval in text" in INSTRUCTIONS
     assert "never use propose_curriculum or approve_curriculum" in INSTRUCTIONS
     assert "never invent, guess or" in INSTRUCTIONS
+    assert "never from the change you passed" in INSTRUCTIONS
     assert "link to share with your students" in INSTRUCTIONS
     assert "One approved question is enough to publish" in INSTRUCTIONS
 
 
 # -- Approving a design in one step -------------------------------------------------------------
+
+
+def _blueprint_yaml(style_id: str, blueprint_id: str) -> str:
+    """A blueprint style's file, with two examples that pass its checks."""
+    from app.styles.loader import dump_style
+    from tests.test_blueprint_styles import blueprint_style
+
+    return dump_style(blueprint_style(style_id, blueprint_id, "intro_python"))
 
 
 class RecordingQueue:
@@ -294,7 +392,6 @@ def test_approving_a_design_saves_styles_recipes_and_starts_generation(db, monke
     from app.styles.library import styles_for
     from app.styles.loader import parse_style_text
     from app.subjects import profile_for_course_id
-    from tests.test_course_styles import _style_yaml
     from tests.test_experimental_recipes import DRAFT as RECIPE_DRAFT
 
     factory = get_session_factory()
@@ -304,11 +401,11 @@ def test_approving_a_design_saves_styles_recipes_and_starts_generation(db, monke
         session.commit()
         course_id = course.id
     design, _, _ = _design(course_id=course_id)
-    asked: list[str] = []
+    asked: list[tuple[str, str | None]] = []
 
-    def fake_draft_style(session, profile, client, description, current_yaml=None):
-        asked.append(description)
-        text = _style_yaml("py.trace_search")
+    def fake_draft_style(session, profile, client, description, current_yaml=None, **kwargs):
+        asked.append((description, kwargs.get("blueprint_id")))
+        text = _blueprint_yaml("py.trace_search", "diagram_mcq")
         return StyleDraftResult(
             yaml=text, problems=[], style=parse_style_text(text, "intro_python", source="t")
         )
@@ -326,7 +423,9 @@ def test_approving_a_design_saves_styles_recipes_and_starts_generation(db, monke
     )
 
     # The new style was drafted from what the professor saw and saved; the existing one is reused.
-    assert asked == ["Trace the search: Give the visit order. Question type: output_prediction."]
+    assert asked == [
+        ("Trace the search: Give the visit order. Blueprint: diagram_mcq.", "diagram_mcq")
+    ]
     assert [(s.name, s.id, s.new, s.problem) for s in approved.styles] == [
         ("Pick the right search", "py.concept_check", False, None),
         ("Trace the search", "py.trace_search", True, None),
@@ -363,9 +462,7 @@ def test_approving_a_design_saves_styles_recipes_and_starts_generation(db, monke
         assert decisions == {(version, "exp.analogy_card", True), (version, "py.worked", True)}
         setup = session.get(QuestionSetupRow, approved.setup_id)
         assert setup is not None and setup.curriculum_version_id == version
-        assert "py.trace_search" in {
-            sid for ids in setup.approved_styles.values() for sid in ids
-        }
+        assert "py.trace_search" in {sid for ids in setup.approved_styles.values() for sid in ids}
     # No imported textbook text yet: design is saved, generation waits for material.
     assert approved.generation_round_id is None
     assert queue.submitted == []
@@ -417,7 +514,6 @@ def test_approving_a_design_starts_generation_when_material_is_ready(db, monkeyp
     from app.persistence.repositories import BookRepository, ChunkRepository
     from app.styles.drafting import StyleDraftResult
     from app.styles.loader import parse_style_text
-    from tests.test_course_styles import _style_yaml
     from tests.test_experimental_recipes import DRAFT as RECIPE_DRAFT
 
     factory = get_session_factory()
@@ -439,7 +535,7 @@ def test_approving_a_design_starts_generation_when_material_is_ready(db, monkeyp
         )
         session.commit()
     design, _, _ = _design(course_id=course_id)
-    text = _style_yaml("py.trace_search")
+    text = _blueprint_yaml("py.trace_search", "diagram_mcq")
     monkeypatch.setattr(
         approve.style_drafting,
         "draft_style",

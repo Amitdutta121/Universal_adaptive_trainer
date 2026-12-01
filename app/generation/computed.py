@@ -1,4 +1,6 @@
-"""Generate a computed-figure question: the LLM writes a program, the executor makes K copies.
+"""LEGACY: computed-figure styles (pre-blueprint). New courses use ``app.generation.programmatic``.
+
+Generate a computed-figure question: the LLM writes a program, the executor makes K copies.
 
 ADR-080 point 3, PrairieLearn-style. For a style with ``figure: computed`` the model does not
 write the question; it writes a program whose ``generate(seed)`` prints one JSON object with the
@@ -21,8 +23,6 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-from pydantic import Field
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
@@ -33,12 +33,21 @@ from app.domain.questions import (
     QuestionCheck,
     QuestionValidationReport,
 )
-from app.errors import DomainRuleError, NotFoundError
-from app.figures.computed import ComputedCopy, ProgramRun, RunLimits, run_program
+from app.errors import DomainRuleError
+from app.figures.computed import ComputedCopy, ProgramRun, run_program
 from app.figures.schema import figure_problems
 from app.figures.storage import save_svg
 from app.generation.attempts import QuestionReview, QuestionValidator, generate_with_retries
 from app.generation.base import DESCRIPTOR
+from app.generation.programmatic import (
+    MAX_PROGRAM_ATTEMPTS,
+    STDLIB_MODULES,
+    ComputedProgramDraft,
+    allowed_modules,
+    copy_seeds,
+    limits_from_settings,
+    regenerate_copy,
+)
 from app.generation.schemas import (
     MultipleChoiceDraft,
     TaxonomyClaim,
@@ -51,55 +60,10 @@ from app.persistence.models import CurriculumVersionRow, QuestionRow, QuestionVa
 from graders import get_executor
 from graders.executors.base import Executor
 
-#: The executor's language id for generated programs.
-PROGRAM_LANGUAGE = "python"
-#: Standard-library modules a program may import besides ``settings.executor_packages``:
-#: computation and text only -- nothing that reaches files, processes, the network or the clock.
-STDLIB_MODULES = frozenset(
-    {
-        "math",
-        "cmath",
-        "random",
-        "statistics",
-        "json",
-        "io",
-        "itertools",
-        "functools",
-        "collections",
-        "heapq",
-        "bisect",
-        "fractions",
-        "decimal",
-        "string",
-        "re",
-        "textwrap",
-        "dataclasses",
-        "typing",
-        "enum",
-        "copy",
-        "operator",
-        "__future__",
-    }
-)
-#: The first call plus one repair with the errors (the user's rule: repaired once or rejected).
-MAX_PROGRAM_ATTEMPTS = 2
 #: Taxonomy fields come from the reply, never from the program's printed object.
 _TAXONOMY_KEYS = ("topic_id", "subtopic_ids")
 #: Content keys that are not part of a copy the student answers.
 _NOT_PRINTED = frozenset({*_TAXONOMY_KEYS, "figure", "sources", "model", "program"})
-
-
-class ComputedProgramDraft(TaxonomyClaim):
-    """What the model returns for a computed-figure question: a program, not a question."""
-
-    program: str = Field(
-        min_length=1,
-        description="The complete program text. It defines generate(seed) as instructed.",
-    )
-    notes: str = Field(
-        default="",
-        description="Optional: one or two sentences on what varies between seeds.",
-    )
 
 
 @dataclass
@@ -112,24 +76,6 @@ class ComputedQuestionResult:
     problems: list[str] = field(default_factory=list)
     #: The stored copies, in ordinal order (empty when rejected).
     variants: list[QuestionVariantRow] = field(default_factory=list)
-
-
-def limits_from_settings(settings: Settings) -> RunLimits:
-    return RunLimits(
-        language=PROGRAM_LANGUAGE,
-        timeout_s=settings.computed_figure_timeout_seconds,
-        max_output_bytes=settings.computed_figure_max_output_bytes,
-        max_source_chars=settings.computed_figure_max_program_chars,
-    )
-
-
-def copy_seeds(copies: int) -> list[int]:
-    """The seeds the copies are made with: fixed, so a program reruns to the same copies."""
-    return list(range(1, copies + 1))
-
-
-def allowed_modules(settings: Settings) -> frozenset[str]:
-    return STDLIB_MODULES | frozenset(settings.executor_packages)
 
 
 def program_instructions(question_type: QuestionType, settings: Settings | None = None) -> str:
@@ -438,71 +384,25 @@ def generate_computed_question(
     return ComputedQuestionResult(row=row, attempts=attempts, variants=variants)
 
 
-def regenerate_copy(
-    session: Session,
-    question_id: int,
-    ordinal: int,
-    *,
-    executor: Executor | None = None,
-    validator: QuestionValidator | None = None,
-) -> QuestionVariantRow:
-    """Replace one copy of a computed-figure question with its program run for a new seed.
-
-    No model call: the stored program runs once more, for a seed none of the copies has used,
-    and the new copy passes the same checks as at generation (the type's draft model, then the
-    deterministic validator). Updates the copy in place and flushes; the caller commits and
-    decides whether the question is judged again. Copy 0 is also the question's ``content``,
-    so replacing it updates the question's prompt, key and content too.
-
-    Raises:
-        NotFoundError: the question, or its copy ``ordinal``, does not exist.
-        DomainRuleError: the question has no program; a student has already been served this
-            copy (what they were scored against is kept); or the new copy fails its checks
-            (``detail`` lists why).
-        graders.ExecutorError: the executor could not run programs at all.
-    """
-    from app.persistence.models import StudentAttemptRow
+def legacy_copy(
+    row: QuestionRow, seed: int, course_id: int, executor: Executor, settings: Settings
+) -> _Copy:
+    """One new copy of a legacy computed-figure question (its type's draft model, figure
+    stored), for :func:`app.generation.programmatic.regenerate_copy`."""
     from app.question_types import get_type
-    from app.validation import get_question_validator
 
-    row = session.get(QuestionRow, question_id)
-    if row is None:
-        raise NotFoundError("Question not found.", detail=f"No question {question_id}.")
-    if not row.figure_program or row.question_type is None:
+    if row.question_type is None:
         raise DomainRuleError(
             "Only a computed-figure question has copies to regenerate.",
-            detail=f"Question {question_id} has no figure program.",
+            detail=f"Question {row.id} has no type.",
         )
-    variants = list(
-        session.scalars(
-            select(QuestionVariantRow)
-            .where(QuestionVariantRow.question_id == question_id)
-            .order_by(QuestionVariantRow.ordinal)
-        )
-    )
-    variant = next((v for v in variants if v.ordinal == ordinal), None)
-    if variant is None:
-        raise NotFoundError(
-            "Copy not found.", detail=f"Question {question_id} has no copy {ordinal}."
-        )
-    served = session.scalar(
-        select(StudentAttemptRow.id).where(StudentAttemptRow.variant_id == variant.id).limit(1)
-    )
-    if served is not None:
-        raise DomainRuleError(
-            "A student has already answered this copy, so it is kept.",
-            detail=f"Copy {ordinal} of question {question_id} was served in attempt {served}.",
-        )
-    settings = get_settings()
-    module = get_type(row.question_type)
-    seed = max(v.seed for v in variants) + 1
     taxonomy = {"topic_id": row.topic_id, "subtopic_ids": list(row.subtopic_ids)}
     run = run_program(
-        row.figure_program,
+        row.figure_program or "",
         seeds=[seed],
-        draft_model=module.draft_model,
+        draft_model=get_type(row.question_type).draft_model,
         taxonomy=taxonomy,
-        executor=executor or get_executor(),
+        executor=executor,
         limits=limits_from_settings(settings),
         allowed_modules=allowed_modules(settings),
     )
@@ -510,55 +410,20 @@ def regenerate_copy(
         raise DomainRuleError(
             "The program could not make a new copy.", detail=" ".join(run.problems)
         )
-    copy = _stored_copy(
-        run.copies[0],
-        question_type=row.question_type,
-        taxonomy=taxonomy,
-        course_id=variant.course_id,
+    return _stored_copy(
+        run.copies[0], question_type=row.question_type, taxonomy=taxonomy, course_id=course_id
     )
-    if any(other.content == copy.content for other in variants if other is not variant):
-        raise DomainRuleError(
-            "The new copy is the same as another copy.",
-            detail=f"Seed {seed} reproduced an existing copy of question {question_id}.",
-        )
-    question = Question.model_validate(row).model_copy(
-        update={
-            "prompt": copy.prompt,
-            "reference_solution": copy.reference_solution,
-            "tests": copy.tests,
-            "content": {**(row.content or {}), **copy.content},
-        }
-    )
-    failed = [
-        check
-        for check in (validator or get_question_validator(session)).validate(question).checks
-        if not check.passed
-    ]
-    if failed:
-        raise DomainRuleError(
-            "The new copy fails its checks.",
-            detail="; ".join(check.detail or check.name for check in failed),
-        )
-    variant.seed = seed
-    variant.content = copy.content
-    variant.prompt = copy.prompt
-    variant.reference_solution = copy.reference_solution
-    if ordinal == 0:
-        row.prompt = copy.prompt
-        row.reference_solution = copy.reference_solution
-        row.tests = copy.tests
-        row.content = question.content
-    session.flush()
-    return variant
 
 
 __all__ = [
     "MAX_PROGRAM_ATTEMPTS",
+    "STDLIB_MODULES",
     "ComputedProgramDraft",
     "ComputedQuestionResult",
     "allowed_modules",
     "copy_seeds",
     "generate_computed_question",
+    "legacy_copy",
     "limits_from_settings",
     "program_instructions",
     "regenerate_copy",

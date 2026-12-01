@@ -74,6 +74,7 @@ from app.persistence.types import (
     EnumList,
     JsonList,
     JsonObject,
+    OptionalJsonList,
     PydanticList,
     PydanticObject,
     StrEnumType,
@@ -169,6 +170,17 @@ class CourseRow(TimestampMixin, Base):
     #: Whether new questions may carry a figure (ADR-080). Off, every style is generated as
     #: text only; questions already written keep their figures.
     figures_enabled: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
+    #: The question blueprints (``app.assessment.blueprints``) enabled for this course
+    #: (ADR-086). ``None`` for a course that has not chosen any (it keeps ``question_types``).
+    allowed_blueprints: Mapped[list[str] | None] = mapped_column(
+        "allowed_blueprints_json", OptionalJsonList, default=None, nullable=True
+    )
+    #: How often each question type is drawn when a question is generated (ADR-101): question
+    #: type id -> 1 (fewer) .. 5 (more); a missing type sits at the middle. Read at draw time
+    #: only, so a change steers new questions and never touches existing ones.
+    question_type_weights: Mapped[dict | None] = mapped_column(
+        "question_type_weights_json", JsonObject, default=None, nullable=True
+    )
 
 
 class BookRow(TimestampMixin, Base):
@@ -614,6 +626,9 @@ class QuestionRow(TimestampMixin, Base):
     question_type: Mapped[QuestionType | None] = mapped_column(
         StrEnumType(QuestionType, 32), default=None
     )
+    #: The registered blueprint (``app.assessment.blueprints``) this question is (ADR-086).
+    #: ``None`` for a question written before blueprints, which keeps the ``question_type`` path.
+    blueprint_id: Mapped[str | None] = mapped_column(String(64), default=None, index=True)
     difficulty: Mapped[Difficulty] = mapped_column(
         StrEnumType(Difficulty, 16), default=Difficulty.EASY
     )
@@ -1830,8 +1845,8 @@ class StudentTopicMasteryRow(Base):
 class StudentSubtopicWeaknessRow(Base):
     """One subtopic's weakness for one student -- the roulette weight.
 
-    Created on first touch at :data:`INITIAL_SUBTOPIC_WEAKNESS`, which is the
-    maximum, so an untouched subtopic is the most likely to be drawn. It is
+    Created on first touch at :data:`INITIAL_SUBTOPIC_WEAKNESS`, halfway to the maximum
+    (ADR-096): a wrong answer raises it above untouched subtopics, a right one lowers it. It is
     floored rather than allowed to reach zero (ADR-041): a zero weight would
     remove the subtopic from selection permanently.
     """
@@ -1882,6 +1897,13 @@ class TrainingSessionRow(TimestampMixin, Base):
     )
     rng_seed: Mapped[int] = mapped_column(Integer, default=0)
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    #: A focused run (ADR-085): every question comes from this topic's subtopics, weighted by
+    #: weakness as usual, and the run ends after ``question_limit`` questions. ``None`` is auto
+    #: mode, the whole syllabus in order.
+    focus_topic_id: Mapped[int | None] = mapped_column(
+        ForeignKey("topics.id", ondelete="SET NULL"), default=None
+    )
+    question_limit: Mapped[int | None] = mapped_column(Integer, default=None)
 
     student: Mapped[StudentRow] = relationship()
     attempts: Mapped[list[StudentAttemptRow]] = relationship(
@@ -1962,6 +1984,69 @@ class StudentAttemptRow(TimestampMixin, Base):
     question: Mapped[QuestionRow] = relationship()
 
 
+class QuizRow(TimestampMixin, Base):
+    """A static quiz over one approved syllabus: fixed questions, fixed feedback (ADR-084).
+
+    Separate from the adaptive classroom: students open it by the course's quiz link, pick a
+    subtopic and answer its questions in order. Nothing is selected, generated or tutored live.
+    ``status`` is ``draft`` (professor only) or ``published`` (on the student quiz link).
+    """
+
+    __tablename__ = "quizzes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    course_id: Mapped[int] = mapped_column(ForeignKey("courses.id", ondelete="CASCADE"), index=True)
+    curriculum_version_id: Mapped[int] = mapped_column(
+        ForeignKey("curriculum_versions.id", ondelete="CASCADE"), index=True
+    )
+    title: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(Text, default=None)
+    status: Mapped[str] = mapped_column(String(16), default="draft")
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now
+    )
+
+    questions: Mapped[list[QuizQuestionRow]] = relationship(
+        back_populates="quiz",
+        cascade="all, delete-orphan",
+        order_by="QuizQuestionRow.id",
+    )
+
+
+class QuizQuestionRow(TimestampMixin, Base):
+    """One question of a quiz, under one subtopic of the quiz's syllabus.
+
+    Stored like a bank question (ADR-086): ``question_type`` and ``content`` are a validated
+    draft of that type (answer key included), so the type's own student view, grader and
+    review components serve it. ``prompt`` is the type's prompt column; ``explanation`` is the
+    static feedback every student sees after answering.
+    """
+
+    __tablename__ = "quiz_questions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    quiz_id: Mapped[int] = mapped_column(ForeignKey("quizzes.id", ondelete="CASCADE"), index=True)
+    subtopic_id: Mapped[int] = mapped_column(
+        ForeignKey("subtopics.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    question_type: Mapped[str] = mapped_column(String(32))
+    #: The registered blueprint (ADR-086) the question is; ``None`` for a legacy question
+    #: type. A blueprint question stores its blueprint's compat type in ``question_type``.
+    blueprint_id: Mapped[str | None] = mapped_column(String(64), default=None)
+    prompt: Mapped[str] = mapped_column(Text)
+    content: Mapped[dict] = mapped_column("content_json", JsonObject)
+    #: Executable test cases as JSON text, for the types that have them.
+    tests: Mapped[str | None] = mapped_column(Text, default=None)
+    explanation: Mapped[str] = mapped_column(Text, default="")
+    #: ``easy``, ``medium`` or ``hard`` as ``difficulty_bands`` defines them (ADR-093);
+    #: ``None`` for a quiz whose questions are not levelled (pre/post-tests).
+    difficulty: Mapped[str | None] = mapped_column(String(16), default=None)
+
+    quiz: Mapped[QuizRow] = relationship(back_populates="questions")
+
+
 class UserRow(SQLAlchemyBaseUserTableUUID, Base):
     """The Instructor Studio's one identity kind (see ``app/auth/``).
 
@@ -1978,3 +2063,103 @@ class AccessTokenRow(SQLAlchemyBaseAccessTokenTableUUID, Base):
     Deleting a row is what makes logout revoke immediately, unlike a bare JWT
     which would stay valid until it expired.
     """
+
+
+class StudyParticipantRow(TimestampMixin, Base):
+    """A student's account in one course's learning study (RQ1, ADR-090).
+
+    Separate from :class:`UserRow` on purpose: a participant logging in must never reach the
+    Instructor Studio. ``username`` and ``email`` are stored lowercased and are unique per
+    course, so either one plus the password logs in. ``arm`` is drawn once at signup and never
+    changes, whatever browser or device the participant comes back on. ``steps`` maps a study
+    step (``consent``, ``pretest``, ``practice``, ``posttest``, ``survey``) to ``True`` once done.
+    ``student_id`` is the classroom learner the adaptive arm trains as, enrolled on first use.
+    """
+
+    __tablename__ = "study_participants"
+    __table_args__ = (
+        UniqueConstraint("course_id", "username", name="uq_study_participants_course_username"),
+        UniqueConstraint("course_id", "email", name="uq_study_participants_course_email"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    course_id: Mapped[int] = mapped_column(
+        ForeignKey("courses.id", ondelete="CASCADE"), index=True
+    )
+    #: The id the participant's Qualtrics responses carry (``P-`` and eight hex digits).
+    code: Mapped[str] = mapped_column(String(16), unique=True)
+    username: Mapped[str] = mapped_column(String(32))
+    email: Mapped[str] = mapped_column(String(320))
+    hashed_password: Mapped[str] = mapped_column(String(1024))
+    arm: Mapped[str] = mapped_column(String(16))
+    steps: Mapped[dict] = mapped_column("steps_json", JsonObject, default=dict)
+    student_id: Mapped[int | None] = mapped_column(
+        ForeignKey("students.id", ondelete="SET NULL"), default=None
+    )
+
+
+class StudySessionRow(TimestampMixin, Base):
+    """One participant login. Only the token's SHA-256 is stored; logout deletes the row."""
+
+    __tablename__ = "study_sessions"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    participant_id: Mapped[int] = mapped_column(
+        ForeignKey("study_participants.id", ondelete="CASCADE"), index=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class StudyPasswordResetRow(TimestampMixin, Base):
+    """One emailed password-reset link (ADR-103). Only the token's SHA-256 is stored; using it,
+    or asking for a newer one, deletes the row."""
+
+    __tablename__ = "study_password_resets"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    participant_id: Mapped[int] = mapped_column(
+        ForeignKey("study_participants.id", ondelete="CASCADE"), index=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class StudyResponseRow(TimestampMixin, Base):
+    """One answer a study participant submitted on a study quiz (ADR-091).
+
+    A participant answers each study question once: the pair is unique, and a second answer is
+    not stored (the first one stands). ``phase`` is the study
+    step the quiz serves (``pretest``, ``posttest`` or ``practice``). ``quiz_title`` and the
+    question's type and subtopic are copied at answer time, so a quiz edited or deleted later
+    does not change what was recorded. ``created_at`` is when the answer was submitted and
+    ``shown_at`` when the question was put on screen (``None`` when the page did not report it).
+    """
+
+    __tablename__ = "study_responses"
+    __table_args__ = (
+        UniqueConstraint(
+            "participant_id", "quiz_question_id", name="uq_study_responses_participant_question"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    participant_id: Mapped[int] = mapped_column(
+        ForeignKey("study_participants.id", ondelete="CASCADE"), index=True
+    )
+    phase: Mapped[str] = mapped_column(String(16))
+    quiz_id: Mapped[int | None] = mapped_column(
+        ForeignKey("quizzes.id", ondelete="SET NULL"), default=None
+    )
+    quiz_title: Mapped[str] = mapped_column(String(200))
+    quiz_question_id: Mapped[int | None] = mapped_column(
+        ForeignKey("quiz_questions.id", ondelete="SET NULL"), default=None
+    )
+    subtopic_id: Mapped[int | None] = mapped_column(Integer, default=None)
+    question_type: Mapped[str] = mapped_column(String(32))
+    answer: Mapped[str] = mapped_column(Text)
+    score: Mapped[float] = mapped_column(Float)
+    correct: Mapped[bool] = mapped_column(Boolean)
+    passed_tests: Mapped[int | None] = mapped_column(Integer, default=None)
+    total_tests: Mapped[int | None] = mapped_column(Integer, default=None)
+    shown_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    #: The question's difficulty when it was answered (ADR-093); ``None`` when not levelled.
+    difficulty: Mapped[str | None] = mapped_column(String(16), default=None)

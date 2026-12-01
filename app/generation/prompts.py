@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from app.assessment.catalog import FIGURE_KINDS_BY_ID
 from app.domain.enums import QuestionType
@@ -15,6 +16,9 @@ from app.generation.spec import MAX_CLAIMED_SUBTOPICS, QuestionSpec
 from app.persistence.models import CurriculumVersionRow, SubtopicRow
 from app.styles.schema import QuestionStyle
 from app.subjects import PYTHON_PROFILE, SubjectProfile
+
+if TYPE_CHECKING:
+    from app.assessment.blueprints import QuestionBlueprint
 
 CLASSIFICATION_INSTRUCTION = f"""Classify your own question.
 Choose the one topic it belongs to and set topic_id to that topic's numeric id.
@@ -181,12 +185,28 @@ FIGURE_KIND_RULES: dict[str, tuple[str, ...]] = {
 }
 
 
-def figure_rules(kind: str) -> list[str]:
+#: Types whose student view shows the question's ``code`` under the prompt (the backend
+#: types' ``student_view``: output prediction, code completion, debugging).
+CODE_SHOWN_TYPES = frozenset(
+    {QuestionType.OUTPUT_PREDICTION, QuestionType.CODE_COMPLETION, QuestionType.DEBUGGING}
+)
+
+#: Replaces the first figure rule when the student also sees the code: the answer comes from
+#: the code, so a figure the student "must read" would only repeat what the code states.
+FIGURE_WITH_CODE_RULE = (
+    "The student also sees this question's code, and the answer comes from the code. The "
+    "figure only illustrates it: never ask the student to read from the figure anything the "
+    "code already states."
+)
+
+
+def figure_rules(kind: str, *, shows_code: bool = False) -> list[str]:
     """The block a figure style adds to a round target: what the figure must and must not do."""
     label = FIGURE_KINDS_BY_ID[kind].label.lower() if kind in FIGURE_KINDS_BY_ID else kind
+    rules = (FIGURE_WITH_CODE_RULE, *FIGURE_RULES[1:]) if shows_code else FIGURE_RULES
     return [
         f"Every question in this style shows the student a {label}.",
-        *(f"- {rule}" for rule in (*FIGURE_RULES, *FIGURE_KIND_RULES.get(kind, ()))),
+        *(f"- {rule}" for rule in (*rules, *FIGURE_KIND_RULES.get(kind, ()))),
     ]
 
 
@@ -222,9 +242,15 @@ def render_round_target(
             f"Write it in this question style: {style.name}.",
             f"What the student does: {style.summary}",
             f"How the answer is checked: {style.checked_by}",
+            "The subtopic and facet above decide what the question assesses; the style decides "
+            "only its form. If the style's wording points to a different skill, keep its form "
+            "and assess this subtopic and facet.",
         ]
         if style.figure != "none":
-            lines += ["", *figure_rules(style.figure)]
+            lines += [
+                "",
+                *figure_rules(style.figure, shows_code=style.question_type in CODE_SHOWN_TYPES),
+            ]
     examples = examples or RoundExamples()
     number = 0
     accepted = _shown_examples(examples.accepted)
@@ -274,6 +300,64 @@ def render_round_target(
         for index, text in enumerate(in_bank, start=1):
             lines.append(f"Existing {index}: {text}")
     lines.append("--- end target ---")
+    return "\n".join(lines)
+
+
+#: What a draft's ``stimulus`` field is, per stimulus kind of a blueprint.
+STIMULUS_INSTRUCTIONS: dict[str, str] = {
+    "none": "There is no stimulus: the prompt is the whole question.",
+    "code": 'Set `stimulus` to {"kind": "code", "language", "source"}: the program the '
+    "student reads. Do not repeat it in the prompt.",
+    "diagram": 'Set `stimulus` to {"kind": "diagram", "source": <Mermaid source>, "alt", '
+    '"caption"}.',
+    "chart": 'Set `stimulus` to {"kind": "chart", "chart": {"type", "data": {"labels", '
+    '"datasets": [{"label", "data"}]}, "x_title", "y_title"}, "alt", "caption"}.',
+    "table": 'Set `stimulus` to {"kind": "table", "columns", "rows", "alt", "caption"}.',
+    "svg": "The stimulus is an SVG drawn by the program.",
+}
+
+#: Stimuli the student reads as a picture; the figure rules apply to these only.
+_VISUAL_STIMULI = frozenset({"diagram", "chart", "table"})
+
+#: Rules for a code stimulus, in place of the figure rules: code is not a figure, and the
+#: figure rules made the model call it one and copy the expected output into comments.
+CODE_STIMULUS_RULES = (
+    'In the prompt, refer to it as "the code"; never call it the stimulus, a figure or a diagram.',
+    "The prompt and the code's comments must not give the answer away: do not state the "
+    "missing code, the fix or the form it takes, nor the output when the student predicts it.",
+)
+
+#: Added when the student writes code (completion, debugging): the tests are the spec, so the
+#: prompt must state it, or an exact-output test is unanswerable.
+CODE_EDITOR_RULE = (
+    "State in the prompt exactly what the finished program must do, including any exact "
+    "text it must print, so a student can pass every test from the prompt and the code alone."
+)
+
+
+def blueprint_instruction(blueprint: QuestionBlueprint) -> str:
+    """The shipped instruction for a blueprint question (ADR-086): what the student does, the
+    stimulus contract, the blueprint's fixed rules and what is verified deterministically.
+
+    Subject-neutral: everything here comes from the code-owned blueprint catalog.
+    """
+    lines = [
+        f"Question form: {blueprint.label}.",
+        f"Use it for: {blueprint.when_to_use}",
+        STIMULUS_INSTRUCTIONS[blueprint.stimulus],
+    ]
+    if blueprint.stimulus in _VISUAL_STIMULI:
+        lines += [f"- {rule}" for rule in FIGURE_RULES[:2]]
+    elif blueprint.stimulus == "code":
+        lines += [f"- {rule}" for rule in CODE_STIMULUS_RULES]
+        if blueprint.response == "code_editor":
+            lines.append(f"- {CODE_EDITOR_RULE}")
+    if blueprint.rules:
+        lines.append(blueprint.rules)
+    lines.append(
+        f"Checked before it is accepted: {blueprint.verified_by} A draft that fails this is "
+        "rejected and sent back with the evidence."
+    )
     return "\n".join(lines)
 
 
@@ -332,7 +416,17 @@ rule above. Do not reproduce the earlier question.
 --- make it harder ---
 {follow_up.strip()}
 --- end make it harder ---"""
-    user = f"""Create a {spec.difficulty.value} {spec.question_type.value} question.
+    blueprint = None
+    if spec.blueprint_id is not None:
+        from app.assessment.blueprints import get_blueprint
+
+        blueprint = get_blueprint(spec.blueprint_id)
+        form = f'"{blueprint.label}" ({blueprint.id})'
+        instruction = type_instruction or blueprint_instruction(blueprint)
+    else:
+        form = spec.question_type.value
+        instruction = type_instruction or base_type_instruction(spec.question_type)
+    user = f"""Create a {spec.difficulty.value} {form} question.
 
 Difficulty, for a student who has just studied the section below and nothing beyond it:
 {difficulty_bands(profile)}
@@ -340,7 +434,7 @@ Difficulty, for a student who has just studied the section below and nothing bey
 Source citation: {citation}
 
 Type-specific requirements:
-{type_instruction or base_type_instruction(spec.question_type)}
+{instruction}
 
 Use this section text as the grounding source:
 --- section text ---
@@ -352,4 +446,4 @@ Use this section text as the grounding source:
 --- taxonomy ---
 {taxonomy}
 --- end taxonomy ---"""
-    return common_system(profile), user
+    return common_system(profile, blueprint), user

@@ -46,7 +46,8 @@ class SubjectProfile:
     phrase: str
     #: The subject as a noun: "states something false about <name>".
     name: str
-    #: Whether any chosen question type runs code (output prediction, Parsons, ...).
+    #: Whether any chosen question type, or any enabled code blueprint (ADR-086), runs code
+    #: (output prediction, Parsons, code tracing, ...).
     has_code_types: bool
     #: The course's question types, in catalogue ids.
     question_types: tuple[str, ...] = ()
@@ -54,6 +55,11 @@ class SubjectProfile:
     course_id: int | None = None
     #: The professor who owns that course (``None`` without one).
     owner_id: uuid.UUID | None = None
+    #: The blueprints the course enabled (ADR-086); ``None`` for a course that chose none
+    #: (a legacy course, which keeps ``question_types``).
+    allowed_blueprints: tuple[str, ...] | None = None
+    #: Who the questions are for (the preset's ``audience``); empty for a custom subject.
+    audience: str = ""
 
     @property
     def storage_key(self) -> str:
@@ -79,6 +85,12 @@ class SubjectProfile:
         return f"{self.subject_id}@{self.owner_id.hex}"
 
     @property
+    def type_ids(self) -> frozenset[str]:
+        """The question types the course's questions can be stored as: its chosen types, plus
+        the compat type of every blueprint it enabled (``compat_question_type``)."""
+        return frozenset(self.question_types) | _blueprint_types(self.allowed_blueprints)
+
+    @property
     def code_language(self) -> str | None:
         """The language the code types run, or ``None`` when none is chosen.
 
@@ -101,6 +113,7 @@ def _profile(
     course_name: str | None = None,
     course_id: int | None = None,
     owner_id: uuid.UUID | None = None,
+    allowed_blueprints: tuple[str, ...] | None = None,
 ) -> SubjectProfile:
     if subject_id in _WORDING:
         phrase, name = _WORDING[subject_id]
@@ -111,10 +124,13 @@ def _profile(
         subject_id=subject_id,
         phrase=phrase,
         name=name,
-        has_code_types=any(type_id in CODE_TYPES for type_id in question_types),
+        has_code_types=any(type_id in CODE_TYPES for type_id in question_types)
+        or _runs_code(allowed_blueprints),
         question_types=question_types,
         course_id=course_id,
         owner_id=owner_id,
+        allowed_blueprints=allowed_blueprints,
+        audience=preset.audience if (preset := SUBJECTS_BY_ID.get(subject_id)) else "",
     )
 
 
@@ -143,4 +159,38 @@ def profile_for(course: CourseLike) -> SubjectProfile:
         course.name,
         getattr(course, "id", None),
         getattr(course, "owner_id", None),
+        _blueprints(getattr(course, "allowed_blueprints", None)),
+    )
+
+
+def _blueprints(value: object) -> tuple[str, ...] | None:
+    """The course's stored blueprints, less any that store a retired type (ADR-087)."""
+    if not isinstance(value, list | tuple):
+        return None
+    from app.assessment.blueprints import is_retired
+
+    return tuple(str(item) for item in value if not is_retired(str(item)))
+
+
+def _runs_code(blueprint_ids: tuple[str, ...] | None) -> bool:
+    """Whether any of the blueprints is a code one (its questions show or run Python)."""
+    if not blueprint_ids:
+        return False
+    from app.assessment.blueprints import BLUEPRINTS_BY_ID
+
+    return any(
+        (bp := BLUEPRINTS_BY_ID.get(blueprint_id)) is not None and bp.group == "code"
+        for blueprint_id in blueprint_ids
+    )
+
+
+def _blueprint_types(blueprint_ids: tuple[str, ...] | None) -> frozenset[str]:
+    if not blueprint_ids:
+        return frozenset()
+    from app.assessment.blueprints import BLUEPRINTS_BY_ID, compat_question_type
+
+    return frozenset(
+        compat_question_type(BLUEPRINTS_BY_ID[blueprint_id]).value
+        for blueprint_id in blueprint_ids
+        if blueprint_id in BLUEPRINTS_BY_ID
     )

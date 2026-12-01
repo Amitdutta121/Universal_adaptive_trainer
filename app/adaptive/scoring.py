@@ -26,7 +26,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from app.assessment.specs import Unmarkable, plan_for
+from app.assessment.specs import GradingPlan, Unmarkable, plan_for, plan_for_blueprint
 from app.domain.mastery import MAX_SCORE
 from app.domain.questions import Question
 from app.errors import CodeExecutionUnavailableError, DomainRuleError
@@ -63,6 +63,61 @@ def _unmarkable(question: Question, what: str) -> DomainRuleError:
     )
 
 
+def _plan(question: Question) -> GradingPlan:
+    """A blueprint question (ADR-086) is graded by its blueprint's response; a legacy one, by
+    its question type. ``question.content`` is the served copy's for a programmatic question.
+    """
+    content = question.content or {}
+    if question.blueprint_id is not None:
+        return plan_for_blueprint(question.blueprint_id, content, question.tests)
+    assert question.question_type is not None
+    return plan_for(question.question_type, content, question.tests)
+
+
+#: Blind-guess rate by response format (ADR-099): a written answer is 0, a one-answer choice is
+#: 1 / its options (see :func:`chance_of_guessing`).
+_FIXED_CHANCE = {"true_false": 0.5, "multiple_select": 0.0}
+_CHOICE = {"multiple_choice"}
+_WRITTEN = {
+    "short_text",
+    "numeric",
+    "equation",
+    "ordering",
+    "code_editor",
+    "output_prediction",
+    "code_completion",
+    "coding",
+    "debugging",
+    "parsons",
+    "numeric_response",
+    "equation_response",
+}
+
+
+def chance_of_guessing(question: Question) -> float | None:
+    """How often a student who does not know the answer gets it right by chance alone.
+
+    From the blueprint's response when it has one (a multiple-select blueprint is stored as
+    multiple choice), else from the legacy question type. ``None`` for an unknown format.
+    """
+    kind: str | None = None
+    if question.blueprint_id is not None:
+        from app.assessment.blueprints import BLUEPRINTS_BY_ID
+
+        blueprint = BLUEPRINTS_BY_ID.get(question.blueprint_id)
+        kind = blueprint.response if blueprint is not None else None
+    if kind is None and question.question_type is not None:
+        kind = str(question.question_type)
+    if kind in _FIXED_CHANCE:
+        return _FIXED_CHANCE[kind]
+    if kind in _CHOICE:
+        options = (question.content or {}).get("options")
+        return 1.0 / len(options) if isinstance(options, list) and len(options) >= 2 else 0.25
+    if kind in _WRITTEN:
+        return 0.0
+    return None
+
+
 def score_answer(question: Question, answer: str) -> ScoredAnswer:
     """Score ``answer`` against ``question``.
 
@@ -71,15 +126,28 @@ def score_answer(question: Question, answer: str) -> ScoredAnswer:
             stored content is missing what marking requires.
         CodeExecutionUnavailableError: the answer's code could not be run at all.
     """
-    if question.question_type is None:
+    if question.blueprint_id is None and question.question_type is None:
         raise DomainRuleError(
             "This question has no assessment format, so an answer cannot be scored.",
             detail=f"Question {question.id}.",
         )
     try:
-        plan = plan_for(question.question_type, question.content or {}, question.tests)
+        plan = _plan(question)
     except Unmarkable as reason:
         raise _unmarkable(question, str(reason)) from reason
+
+    problem = plan.check_answer(answer) if plan.check_answer is not None else None
+    if problem is not None:
+        logger.info("Rejected an answer to question %s before grading: %s", question.id, problem)
+        cases = plan.spec.get("tests")
+        return ScoredAnswer(
+            score=0.0,
+            passed_tests=0 if plan.capability in _TESTED_CAPABILITIES else None,
+            total_tests=len(cases)
+            if plan.capability in _TESTED_CAPABILITIES and isinstance(cases, list)
+            else None,
+            detail=problem,
+        )
 
     try:
         grader = get_grader(plan.capability)
@@ -117,4 +185,4 @@ def score_answer(question: Question, answer: str) -> ScoredAnswer:
     return ScoredAnswer(score=score, detail=detail)
 
 
-__all__ = ["ScoredAnswer", "score_answer"]
+__all__ = ["ScoredAnswer", "chance_of_guessing", "score_answer"]

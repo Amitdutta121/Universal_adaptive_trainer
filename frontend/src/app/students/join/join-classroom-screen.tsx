@@ -1,12 +1,19 @@
 "use client";
 
-import { ArrowRight, Link as LinkIcon, RotateCcw, Target, TrendingUp } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Link as LinkIcon,
+  RotateCcw,
+  Target,
+  TrendingUp,
+} from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/page-header";
-import { EmptyState, QueryError } from "@/components/query-state";
+import { EmptyState, QueryError, TableSkeleton } from "@/components/query-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,10 +35,12 @@ import {
   rememberedLearnerName,
   saveLearnerIdentity,
 } from "./learner-identity";
+import { fetchStudyLearner, useStudyParticipant } from "@/lib/api/study";
+import { LOOKS_LIKE_EMAIL, markActiveLearner } from "../study/study-progress";
+import { TrainingPicker } from "./training-picker";
 
 // A deliberately loose client-side check: something@something.tld. The backend's
 // EmailStr is the real gate; this only stops an obviously-incomplete submit.
-const LOOKS_LIKE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Landing page for a classroom link (`/students/join?set=<id>`). A first-time
 // visitor enrols and starts a run; a returning browser is recognised by the
@@ -65,6 +74,16 @@ export function JoinClassroomScreen() {
   const startTrainingSession = useStartTrainingSession();
   const resumeStudent = useResumeStudent();
 
+  // Opened from the study page (`&study=<courseId>`): the logged-in participant trains as their
+  // account's classroom learner (ADR-090), without the join form.
+  const studyCourseId = useMemo(() => {
+    const parsed = Number(searchParams.get("study"));
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  }, [searchParams]);
+  const isStudy = studyCourseId !== null;
+  const studyMe = useStudyParticipant(studyCourseId);
+  const studyParticipant = studyMe.data ?? null;
+
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
   const [identity, setIdentity] = useState<LearnerIdentity | null>(null);
@@ -77,11 +96,38 @@ export function JoinClassroomScreen() {
   // Read the per-browser identity once, on the client. Prefill the name and
   // email fields from it (or the legacy name-only key) for a visitor who has no
   // identity.
+  // A study participant never uses whoever this browser last joined as: their identity comes from
+  // the study (below).
   useEffect(() => {
+    if (isStudy) return;
     setIdentity(loadLearnerIdentity());
     setDisplayName(rememberedLearnerName());
     setEmail(rememberedLearnerEmail());
-  }, []);
+  }, [isStudy]);
+
+  // Study mode: the participant's classroom learner, which the backend enrols on first use.
+  // Once per identity; the resume check below then runs as usual.
+  const studyEnrolRequested = useRef(false);
+  const [studyEnrolError, setStudyEnrolError] = useState<unknown>(null);
+  useEffect(() => {
+    if (!isStudy || studyCourseId === null || !studyParticipant) return;
+    if (identity || studyEnrolRequested.current) return;
+    studyEnrolRequested.current = true;
+    fetchStudyLearner(studyCourseId).then(
+      (learner) => {
+        const joined: LearnerIdentity = {
+          studentId: learner.student_id,
+          resumeToken: learner.resume_token,
+          displayName: `${studyParticipant.username} (${studyParticipant.code})`,
+          email: studyParticipant.email,
+        };
+        saveLearnerIdentity(joined);
+        markActiveLearner(studyCourseId, learner.student_id);
+        setIdentity(joined);
+      },
+      (error: unknown) => setStudyEnrolError(error),
+    );
+  }, [isStudy, studyCourseId, studyParticipant, identity]);
 
   // As soon as both the stored identity and the classroom id are known, ask the
   // backend who the token belongs to and whether a run is still open. Runs once
@@ -98,6 +144,11 @@ export function JoinClassroomScreen() {
         onError: (error) => {
           if (readApiError(error)?.status === 404) {
             clearLearnerIdentity();
+            // The study's student is gone too (a reset database): the backend enrols it again.
+            if (isStudy) {
+              studyEnrolRequested.current = false;
+              resumeRequested.current = false;
+            }
             setIdentity(null);
           }
         },
@@ -130,29 +181,32 @@ export function JoinClassroomScreen() {
       });
       // Stored before the run starts: starting it sends the token (ADR-060), and a learner
       // whose start fails can still resume instead of hitting the unique-name rule.
-      saveLearnerIdentity({
+      const joined = {
         studentId: learner.id,
         resumeToken: learner.resume_token,
         displayName: trimmedName,
         email: trimmedEmail,
-      });
-      const session = await startTrainingSession.mutateAsync({
-        student_id: learner.id,
-        set_version_id: resolvedSetVersionId,
-      });
-      router.push(`/students/join/session/${session.id}` as Route);
+      };
+      saveLearnerIdentity(joined);
+      // Joined: the resume check below runs for the new identity and the learner then picks
+      // auto mode or a topic to learn (ADR-085) instead of being dropped into a run.
+      setIdentity(joined);
     } catch {
       // Mutation state already carries the backend error for rendering.
     }
   };
 
-  // Start a new run for an already-known learner, keeping their measured state.
-  const continueAsIdentity = async () => {
+  // Start a new run for an already-known learner, keeping their measured state: auto mode,
+  // or Learn on one topic (ADR-085) when `focusTopicId` is given.
+  const [starting, setStarting] = useState<"auto" | number | null>(null);
+  const continueAsIdentity = async (focusTopicId?: number) => {
     if (resolvedSetVersionId === null || !identity) return;
+    setStarting(focusTopicId ?? "auto");
     try {
       const session = await startTrainingSession.mutateAsync({
         student_id: identity.studentId,
         set_version_id: resolvedSetVersionId,
+        focus_topic_id: focusTopicId ?? null,
       });
       router.push(`/students/join/session/${session.id}` as Route);
     } catch (error) {
@@ -175,12 +229,84 @@ export function JoinClassroomScreen() {
       }
       // startTrainingSession.isError is rendered below.
     }
+    setStarting(null);
   };
 
   const resumed = resumeStudent.data;
   const activeSession = resumed?.active_session ?? null;
   const activeSessionElsewhere =
     activeSession !== null && activeSession.set_version_id !== resolvedSetVersionId;
+
+  if (isStudy) {
+    return (
+      <div className="mx-auto w-full max-w-4xl space-y-5">
+        <Link
+          href={`/students/study/${studyCourseId}` as Route}
+          className="inline-flex w-fit items-center gap-1.5 text-[rgb(45_68_66)] text-sm hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" />
+          Study steps
+        </Link>
+        <div className="space-y-1">
+          <p className="student-shell__eyebrow">Learning study</p>
+          <h1 className="font-heading font-semibold text-3xl tracking-[-0.03em]">Practice</h1>
+        </div>
+
+        {!hasTarget ? (
+          <EmptyState
+            title="Practice is not set up yet"
+            hint="Ask your instructor; the classroom link for this course is missing."
+          />
+        ) : null}
+        {studyMe.data === null ? (
+          <EmptyState
+            title="You are logged out"
+            hint="Log in on the study steps page, then open practice again."
+          />
+        ) : null}
+        {studyMe.isError ? <QueryError error={studyMe.error} /> : null}
+        {studyEnrolError ? <QueryError error={studyEnrolError} /> : null}
+        {hasTarget && classroom.isError ? <QueryError error={classroom.error} /> : null}
+        {createStudent.isError ? <QueryError error={createStudent.error} /> : null}
+        {resumeStudent.isError && readApiError(resumeStudent.error)?.status !== 404 ? (
+          <QueryError error={resumeStudent.error} />
+        ) : null}
+        {startTrainingSession.isError ? <QueryError error={startTrainingSession.error} /> : null}
+
+        {activeSession ? (
+          <Card className="border-border/70">
+            <CardContent className="flex flex-col gap-4 py-1 sm:flex-row sm:items-center">
+              <p className="min-w-0 flex-1 text-sm leading-6">
+                {activeSessionElsewhere
+                  ? `You have a session in progress in ${
+                      activeSession.set_label ?? "another classroom"
+                    }. Finish it first.`
+                  : "You have a practice session in progress."}
+              </p>
+              <Button
+                className="rounded-full px-5"
+                onClick={() => router.push(`/students/join/session/${activeSession.id}` as Route)}
+              >
+                <ArrowRight />
+                Resume session
+              </Button>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {hasTarget && resolvedSetVersionId !== null && identity && resumed && !activeSession ? (
+          <TrainingPicker
+            setVersionId={resolvedSetVersionId}
+            learnerToken={identity.resumeToken}
+            onStart={(focus) => void continueAsIdentity(focus)}
+            starting={starting}
+          />
+        ) : !createStudent.isError && !classroom.isError && hasTarget && !activeSession ? (
+          <TableSkeleton rows={4} />
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -304,15 +430,9 @@ export function JoinClassroomScreen() {
                           Resume session
                         </Button>
                       ) : (
-                        <Button
-                          type="button"
-                          className="w-full"
-                          disabled={startTrainingSession.isPending}
-                          onClick={() => void continueAsIdentity()}
-                        >
-                          <ArrowRight />
-                          Continue training
-                        </Button>
+                        <p className="text-muted-foreground text-sm">
+                          Start auto mode or pick a topic to learn below.
+                        </p>
                       )}
                     </>
                   ) : (
@@ -390,7 +510,7 @@ export function JoinClassroomScreen() {
                     onClick={() => void joinClassroom()}
                   >
                     <ArrowRight />
-                    Start adaptive session
+                    Join classroom
                   </Button>
                 </>
               )}
@@ -401,6 +521,15 @@ export function JoinClassroomScreen() {
             </CardContent>
           </Card>
         </div>
+      ) : null}
+
+      {hasTarget && resolvedSetVersionId !== null && identity && resumed && !activeSession ? (
+        <TrainingPicker
+          setVersionId={resolvedSetVersionId}
+          learnerToken={identity.resumeToken}
+          onStart={(focus) => void continueAsIdentity(focus)}
+          starting={starting}
+        />
       ) : null}
     </>
   );

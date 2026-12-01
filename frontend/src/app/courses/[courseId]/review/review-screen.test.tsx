@@ -133,6 +133,8 @@ beforeEach(() => {
   roundData = undefined;
   submitPending = false;
   vi.mocked(toast.error).mockReset();
+  vi.mocked(toast.success).mockReset();
+  vi.mocked(toast.info).mockReset();
   submitReview.mockReset().mockResolvedValue({ outcome: null });
   startNextRound.mockReset().mockResolvedValue({ round_id: 9 });
 });
@@ -153,23 +155,51 @@ describe("JudgeRail", () => {
     expect(screen.getByText("Judge says Hard")).toBeInTheDocument();
     expect(screen.getByText("Judge says Printing")).toBeInTheDocument();
   });
+
+  it("marks an answer key its own program computed as verified by code", () => {
+    const verified = makeDetail();
+    verified.validation_checks = [
+      {
+        name: "answer_computed",
+        passed: true,
+        deterministic: true,
+        severity: "error",
+        detail: "Answer verified by code",
+      },
+    ];
+    const { unmount } = render(<JudgeRail detail={verified} />);
+    expect(screen.getByText("verified by code")).toBeInTheDocument();
+    unmount();
+
+    const notChecked = makeDetail();
+    notChecked.validation_checks = [
+      {
+        name: "answer_computed",
+        passed: true,
+        deterministic: true,
+        severity: "error",
+        detail: "Answer not checked by code",
+      },
+    ];
+    render(<JudgeRail detail={notChecked} />);
+    expect(screen.queryByText("verified by code")).not.toBeInTheDocument();
+  });
 });
 
 describe("ReviewScreen verdict", () => {
-  it("requires explicit confirmation even when both judge presets look correct", async () => {
+  it("accepts the judge presets in one click, with no confirm step", async () => {
     const user = userEvent.setup();
     render(<ReviewScreen />);
+    expect(screen.queryByRole("button", { name: /Confirm/ })).not.toBeInTheDocument();
     const submit = screen.getByRole("button", { name: /Accept and continue/ });
-    expect(submit).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Confirm difficulty" }));
-    expect(submit).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Confirm subtopics" }));
+    expect(submit).toBeEnabled();
     await user.click(submit);
     expect(submitReview).toHaveBeenCalledWith({
       questionId: 42,
       body: { decision: "approve", corrected_difficulty: "hard", corrected_subtopic_ids: [2] },
     });
   });
+
   it("presets the judge's difficulty and subtopics and sends the corrected values", async () => {
     const user = userEvent.setup();
     render(<ReviewScreen />);
@@ -182,7 +212,6 @@ describe("ReviewScreen verdict", () => {
     expect(screen.getByRole("button", { name: "Subtopics" })).toHaveTextContent("Printing");
 
     await user.click(within(difficulty).getByRole("radio", { name: "Medium" }));
-    await user.click(screen.getByRole("button", { name: "Confirm subtopics" }));
     await user.click(screen.getByRole("button", { name: /Accept and continue/ }));
 
     expect(submitReview).toHaveBeenCalledWith({
@@ -202,9 +231,6 @@ describe("ReviewScreen verdict", () => {
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Reject" }));
     const submit = screen.getByRole("button", { name: /Reject and continue/ });
-    expect(submit).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Confirm difficulty" }));
-    await user.click(screen.getByRole("button", { name: "Confirm subtopics" }));
     expect(submit).toBeEnabled();
     await user.type(screen.getByRole("textbox", { name: "Comment" }), "Off topic");
     await user.click(submit);
@@ -232,8 +258,6 @@ describe("ReviewScreen verdict", () => {
     await user.click(screen.getByRole("menuitemcheckbox", { name: "Ambiguous" }));
     await user.keyboard("{Escape}");
     expect(screen.getByRole("button", { name: "Reasons" })).toHaveTextContent("Too easy +1");
-    await user.click(screen.getByRole("button", { name: "Confirm difficulty" }));
-    await user.click(screen.getByRole("button", { name: "Confirm subtopics" }));
     await user.click(screen.getByRole("button", { name: /Reject and continue/ }));
 
     expect(submitReview).toHaveBeenCalledWith({
@@ -259,7 +283,7 @@ describe("ReviewScreen verdict", () => {
     expect(screen.getByRole("button", { name: /Skip/ })).toBeEnabled();
   });
 
-  it("does not claim a refresh happened when the review is saved", async () => {
+  it("moves on without a toast once the review is saved", async () => {
     submitReview.mockResolvedValue({
       outcome: {
         cell: "confirmed_bad",
@@ -271,13 +295,11 @@ describe("ReviewScreen verdict", () => {
     const user = userEvent.setup();
     render(<ReviewScreen />);
     await user.click(screen.getByRole("button", { name: "Reject" }));
-    await user.click(screen.getByRole("button", { name: "Confirm difficulty" }));
-    await user.click(screen.getByRole("button", { name: "Confirm subtopics" }));
     await user.click(screen.getByRole("button", { name: /Reject and continue/ }));
 
-    expect(toast.error).toHaveBeenCalledWith("confirmed bad", {
-      description: "This type's instruction is relearned from your reviews next round.",
-    });
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.info).not.toHaveBeenCalled();
   });
 
   it("shows the borderline judge note on the review card", () => {
@@ -306,8 +328,6 @@ describe("ReviewScreen verdict", () => {
     expect(screen.queryByTestId("audit-banner")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Skip/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Edit question/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Confirm difficulty" }));
-    await user.click(screen.getByRole("button", { name: "Confirm subtopics" }));
     await user.click(screen.getByRole("button", { name: /Agree and continue/ }));
     expect(submitReview).toHaveBeenCalledWith({
       questionId: 42,

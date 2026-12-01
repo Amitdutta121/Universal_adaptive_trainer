@@ -40,7 +40,7 @@ export function JobsMenu() {
   const [open, setOpen] = useState(false);
   const [jobParam, setJobParam] = useQueryState("job", parseAsString);
   const all = jobs.data?.jobs ?? [];
-  useJobFinishedToasts(all, (jobId) => void setJobParam(jobId));
+  useJobFinishedToasts(jobs.data?.jobs, (jobId) => void setJobParam(jobId));
 
   const active = all.filter(isActive);
   const running = active.filter((job) => job.status === "running").length;

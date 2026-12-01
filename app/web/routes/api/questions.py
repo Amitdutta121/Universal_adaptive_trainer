@@ -38,7 +38,7 @@ from app.evaluation import (
 from app.evaluation.severity import borderline_notes
 from app.evaluation.trust import judge_trust
 from app.generation import GenerationService, compile_chunk_requests, count_identical_requests
-from app.generation.computed import regenerate_copy
+from app.generation.programmatic import regenerate_copy
 from app.generation.service import regeneration_spec
 from app.generation.spec import require_approved_version
 from app.jobs.queue import JobQueue
@@ -93,9 +93,11 @@ def list_questions(
     topic_id: Annotated[list[int] | None, Query()] = None,
     chunk_id: str | None = None,
     run_id: str | None = None,
+    blueprint_id: Annotated[list[str] | None, Query()] = None,
 ) -> QuestionListResponse:
     """The question bank, newest first, with counts by lifecycle status.
 
+    ``blueprint_id`` (repeatable) keeps questions of those blueprints (ADR-086).
     ``status`` and ``topic_id`` (each repeatable: ``?status=a&status=b`` keeps
     either), ``curriculum_version_id``, ``chunk_id`` and ``run_id`` narrow the
     listing; without them nothing is hidden. The API does not filter by
@@ -119,6 +121,7 @@ def list_questions(
         chunk_id=chunk_id,
         run_id=run_id,
         course_id=course,
+        blueprint_ids=blueprint_id or None,
     )
     return QuestionListResponse(
         questions=[QuestionSummary.from_row(row) for row in rows],
@@ -129,6 +132,7 @@ def list_questions(
         curriculum_version_id=curriculum_version_id,
         topic_id=topic_id or None,
         run_id=run_id,
+        blueprint_id=blueprint_id or None,
     )
 
 

@@ -65,6 +65,8 @@ export function served(
     question_id: nextAttempt,
     question_type: type,
     prompt,
+    multi_select: false,
+    allow_indent: true,
     ...extra,
   };
 }

@@ -1,0 +1,2439 @@
+{
+ "about": "Multi-domain chunk retrieval gold set. Each query was written by an LLM from one chunk inside one outline section; gold = that chunk. Built by scripts/eval_multidomain_retrieval.py.",
+ "writer": "azure/gpt-5-mini",
+ "seed": 7,
+ "books": {
+  "ods_python": {
+   "title": "Open Data Structures (Python)",
+   "domain": "data structures",
+   "checksum": "2bdd7e8129fff83daf04cd594fce5236d72b1d8b8c72832fde22ea762a7e014f"
+  },
+  "dmoi_discrete_math": {
+   "title": "Discrete Mathematics: An Open Introduction",
+   "domain": "discrete math",
+   "checksum": "da85572c79111d63ce90e18a116e0551732c6a3725b7bc08aa16b3f4557d55ac"
+  },
+  "joy_of_crypto": {
+   "title": "The Joy of Cryptography",
+   "domain": "cryptography",
+   "checksum": "68fcdc7cf0874fd535daa78700029c5b7ad46c22b078d3f0dbe3eb8a988245c1"
+  },
+  "dordal_networks": {
+   "title": "An Introduction to Computer Networks",
+   "domain": "networking",
+   "checksum": "7802ff81caa07acf953681fc27de314ac872c7825dc552f066daf88538cb9310"
+  },
+  "think_os": {
+   "title": "Think OS",
+   "domain": "operating systems",
+   "checksum": "a2fc778e3e8bb763d245c9d299e93c88b218cbd891a68b0575e4a5db4b64afc6"
+  },
+  "islp_ml": {
+   "title": "An Introduction to Statistical Learning (Python)",
+   "domain": "machine learning",
+   "checksum": "278d3bdd49a8a480c2ff8e03245822caad8a3a48e81afd6d039c52c8fc13ad60"
+  }
+ },
+ "entries": [
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Introduction > Interfaces > The USet Interface: Unordered Sets",
+   "section_pages": [
+    20,
+    20
+   ],
+   "chunk_id": "f93823aa8a488902430f96531fb9da6e",
+   "chunk_pages": [
+    20,
+    20
+   ],
+   "chunk_sha": "6ea143c8e87b95c1",
+   "query": "How can you look up a value in a USet of Pair(key,value) objects if you only have the key?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Sorting Algorithms > Comparison-Based Sorting > Merge-Sort",
+   "section_pages": [
+    230,
+    233
+   ],
+   "chunk_id": "8eaf6428b25a6deab33caa228bb1a0a1",
+   "chunk_pages": [
+    233,
+    233
+   ],
+   "chunk_sha": "778db3f5cb7fa498",
+   "query": "How many comparisons at most are needed to merge two sorted lists whose total length is n?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Hash Tables > Hash Codes > Hash Codes for Primitive Data Types",
+   "section_pages": [
+    129,
+    129
+   ],
+   "chunk_id": "33996ef70133943a3c60145be968b8aa",
+   "chunk_pages": [
+    129,
+    129
+   ],
+   "chunk_sha": "fd7efb8f738d2ad4",
+   "query": "How do you compute a hash code for a primitive type whose binary representation fits within w bits?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "External Memory Searching > B-Trees > Addition",
+   "section_pages": [
+    294,
+    298
+   ],
+   "chunk_id": "d0fde02240bc4a8a3375af0084a1a132",
+   "chunk_pages": [
+    296,
+    296
+   ],
+   "chunk_sha": "1d6eb84549fae3a5",
+   "query": "If inserting a key makes a leaf exceed its capacity, how are node splits propagated up the tree and what is done when the root itself must be split?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Introduction > Mathematical Background > Asymptotic Notation",
+   "section_pages": [
+    24,
+    26
+   ],
+   "chunk_id": "cb0095f1ea79b5dcc00968fe8cc514cf",
+   "chunk_pages": [
+    26,
+    26
+   ],
+   "chunk_sha": "6372a8c1011ec4d2",
+   "query": "If two algorithms fall into the same asymptotic class, why might we still be unable to say which will run faster in practice?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Introduction > Interfaces > The SSet Interface: Sorted Sets",
+   "section_pages": [
+    20,
+    20
+   ],
+   "chunk_id": "f93823aa8a488902430f96531fb9da6e",
+   "chunk_pages": [
+    20,
+    20
+   ],
+   "chunk_sha": "6ea143c8e87b95c1",
+   "query": "How can I store key/value pairs in a USet so that calling find with a pair containing the key and a nil value returns the stored pair with the associated value?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Introduction > Correctness, Time Complexity, and Space Complexity",
+   "section_pages": [
+    31,
+    32
+   ],
+   "chunk_id": "b6ef6d9687482fffaa3f3d27ebe57847",
+   "chunk_pages": [
+    32,
+    32
+   ],
+   "chunk_sha": "2cba978d47a8afcf",
+   "query": "In the house example, if the purchase price is $120,000 paid over 120 months, what is the amortized monthly cost?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Skiplists > The Basic Structure",
+   "section_pages": [
+    95,
+    96
+   ],
+   "chunk_id": "7e2e46c279f9c159533c2474806bfe6a",
+   "chunk_pages": [
+    95,
+    95
+   ],
+   "chunk_sha": "3d2ed49c707072a5",
+   "query": "How is the height of a newly inserted element determined in a skiplist?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Introduction > Code Samples",
+   "section_pages": [
+    33,
+    34
+   ],
+   "chunk_id": "8ad72ed8076fc0027198d3f63424702f",
+   "chunk_pages": [
+    34,
+    34
+   ],
+   "chunk_sha": "48c8644fcd30079f",
+   "query": "Does assigning a value to many array entries at once (e.g., a[0,1,...,length(a)-1] ← 1) execute in constant time or linear time in the array length?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Binary Trees > BinarySearchTree: An Unbalanced Binary Search Tree > Searching",
+   "section_pages": [
+    145,
+    146
+   ],
+   "chunk_id": "ffeb10f58bdc4c4252f0c3a19bd751c4",
+   "chunk_pages": [
+    146,
+    146
+   ],
+   "chunk_sha": "b69d5bc256387e3e",
+   "query": "When searching a binary search tree, what are the three possible results of comparing the target key with the current node's key and what does the algorithm do in each case?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Red-Black Trees > RedBlackTree: A Simulated 2-4 Tree > Red-Black Trees and 2-4 Trees",
+   "section_pages": [
+    195,
+    197
+   ],
+   "chunk_id": "036a0c6adc300ed21452d4b63d8c3d26",
+   "chunk_pages": [
+    195,
+    195
+   ],
+   "chunk_sha": "2f811245b7b47c00",
+   "query": "What steps are used to convert a red-black tree into a tree containing only black nodes as described in the transformation?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Array-Based Lists > RootishArrayStack: A Space-Efficient Array Stack > Space Usage",
+   "section_pages": [
+    67,
+    67
+   ],
+   "chunk_id": "e97c726a6282273e14caa96af9e0b6d5",
+   "chunk_pages": [
+    67,
+    67
+   ],
+   "chunk_sha": "477e7fd1a267cd1d",
+   "query": "How does a RootishArrayStack limit unused capacity to only O(√n) extra space?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Binary Trees > BinaryTree: A Basic Binary Tree > Traversing Binary Trees",
+   "section_pages": [
+    142,
+    144
+   ],
+   "chunk_id": "104202b74472afedf95902078f66aac6",
+   "chunk_pages": [
+    142,
+    142
+   ],
+   "chunk_sha": "3d6deb5526a395af",
+   "query": "Why can a recursive routine that visits every node in a binary tree fail on very deep trees?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Random Binary Search Trees > Random Binary Search Trees > Proof of Lemma 7.1",
+   "section_pages": [
+    160,
+    161
+   ],
+   "chunk_id": "76782a17f851d7bd1d4562b47ce280cd",
+   "chunk_pages": [
+    160,
+    160
+   ],
+   "chunk_sha": "7b3431c76ee38a99",
+   "query": "In a random BST, why does a node with key i < x lie on the search path to x exactly when i is inserted earlier in the random permutation than all keys i+1 up to ⌊x⌋?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Hash Tables > Hash Codes > Hash Codes for Arrays and Strings",
+   "section_pages": [
+    131,
+    133
+   ],
+   "chunk_id": "554c5024c9288c00814bea36c6d08ff6",
+   "chunk_pages": [
+    132,
+    132
+   ],
+   "chunk_sha": "d9215b5176177495",
+   "query": "For two distinct sequences of r w-bit integers, what upper bound does Theorem 5.5 give on the probability that their polynomial hash values collide (given a prime p > 2^w + 1)?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Skiplists > Analysis of Skiplists",
+   "section_pages": [
+    105,
+    108
+   ],
+   "chunk_id": "ce78c4dad8973e20f0bd3c8b1e51ffbd",
+   "chunk_pages": [
+    108,
+    108
+   ],
+   "chunk_sha": "32871ac01ac978bf",
+   "query": "Why does modeling the reverse path with repeated coin flips give expected one left step per level, and how does that imply E[Sr] ≤ 1 and then E[Sr] ≤ n/2^r?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Scapegoat Trees > ScapegoatTree: A Binary Search Tree with Partial Rebuilding > Analysis of Correctness and Running-Time",
+   "section_pages": [
+    182,
+    183
+   ],
+   "chunk_id": "66fee98790b41cd7123c7a64c99a62e2",
+   "chunk_pages": [
+    183,
+    183
+   ],
+   "chunk_sha": "8491ecf138397858",
+   "query": "Why does the total cost of computing sizes while searching for the scapegoat add up to O(size(w)) given the inequality between consecutive node sizes?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Graphs > Graph Traversal > Breadth-First Search",
+   "section_pages": [
+    260,
+    261
+   ],
+   "chunk_id": "27768ffa2fced47b5372cb28c65b6e88",
+   "chunk_pages": [
+    260,
+    260
+   ],
+   "chunk_sha": "9a09abdd7643b954",
+   "query": "Why does BFS on a graph use a boolean seen array to track discovered vertices, and how does that prevent adding a vertex to the queue multiple times?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Red-Black Trees > RedBlackTree: A Simulated 2-4 Tree > Removal",
+   "section_pages": [
+    203,
+    207
+   ],
+   "chunk_id": "2c73d120d7b4c9bf60fb49e49d4ed693",
+   "chunk_pages": [
+    204,
+    204
+   ],
+   "chunk_sha": "c8b98bbcb7a8062a",
+   "query": "In remove_fixup, if the sibling of the double-black node is red, which rotation is performed and how does this affect the double-black node's depth and the left-leaning property?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Hash Tables > LinearHashTable: Linear Probing > Analysis of Linear Probing",
+   "section_pages": [
+    124,
+    126
+   ],
+   "chunk_id": "1bd49a5c42913966624781039e981dab",
+   "chunk_pages": [
+    124,
+    124
+   ],
+   "chunk_sha": "2068e48e9083439a",
+   "query": "What assumption do we make about how hash values are distributed for the analysis of linear probing, and why is that assumption called unrealistic?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Hash Tables > Hash Codes > Hash Codes for Compound Objects",
+   "section_pages": [
+    129,
+    130
+   ],
+   "chunk_id": "33996ef70133943a3c60145be968b8aa",
+   "chunk_pages": [
+    129,
+    129
+   ],
+   "chunk_sha": "fd7efb8f738d2ad4",
+   "query": "How do we form a hash code for primitive types that have w or fewer bits?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "External Memory Searching > B-Trees > Searching",
+   "section_pages": [
+    292,
+    293
+   ],
+   "chunk_id": "9b7dd4ad0bafd79fc19f6c876fc72e09",
+   "chunk_pages": [
+    292,
+    292
+   ],
+   "chunk_sha": "bf859a12452f7a01",
+   "query": "When searching for x in a B-tree, how does the algorithm decide which child pointer of a node u to follow, and what value does it maintain if x is not found?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Graphs > Graph Traversal > Depth-First Search",
+   "section_pages": [
+    262,
+    263
+   ],
+   "chunk_id": "904745548faca4bbe8dd782118364e83",
+   "chunk_pages": [
+    262,
+    262
+   ],
+   "chunk_sha": "a27fce5501a98b4f",
+   "query": "In the BFS variant that stores predecessors, what assignment is made when a vertex j is discovered, and how do you use that array to reconstruct a shortest path from r to j?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Why This Book?",
+   "section_pages": [
+    11,
+    12
+   ],
+   "chunk_id": "db75f77d85148168786a5dbeb827f7e1",
+   "chunk_pages": [
+    11,
+    11
+   ],
+   "chunk_sha": "7bba63c3b84ca2f5",
+   "query": "Why are most free online data-structures textbooks no longer updated?"
+  },
+  {
+   "book": "ods_python",
+   "domain": "data structures",
+   "section": "Array-Based Lists > ArrayStack: Fast Stack Operations Using an Array > Growing and Shrinking",
+   "section_pages": [
+    47,
+    48
+   ],
+   "chunk_id": "2026902dd44667b66a58de41c394de2c",
+   "chunk_pages": [
+    48,
+    48
+   ],
+   "chunk_sha": "6fcd1b4bb437d8c6",
+   "query": "If a resize is triggered because the backing array is full (size = ni), why does that imply at least ni/2 add operations happened since the previous resize?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Counting > Applications to Probability > Section Preview",
+   "section_pages": [
+    293,
+    294
+   ],
+   "chunk_id": "2d8605b907d963a0c6080f30b0e83222",
+   "chunk_pages": [
+    294,
+    294
+   ],
+   "chunk_sha": "b796dc519365721d",
+   "query": "How can I change the dice script so it simulates 1000 trials and reports the fraction of trials that are wins?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Sequences > Polynomial Sequences > Summing Arithmetic Sequences: Reverse and Add",
+   "section_pages": [
+    359,
+    361
+   ],
+   "chunk_id": "a18e614ab12fb8a7122cbef8dad2e664",
+   "chunk_pages": [
+    361,
+    361
+   ],
+   "chunk_sha": "48c3d94e970a4062",
+   "query": "What closed-form expression gives the sum 6 + 10 + 14 + ... + (4n - 2)?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Counting > Applications to Probability > Conditional Probability",
+   "section_pages": [
+    303,
+    304
+   ],
+   "chunk_id": "0497525d762ac59e09d84c6fbe2f60be",
+   "chunk_pages": [
+    304,
+    304
+   ],
+   "chunk_sha": "bfec7dd17dd1a564",
+   "query": "When drawing two cards without replacement, what is the probability the second card is a face card if the first card drawn is red?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Sequences > Proof by Induction > Examples",
+   "section_pages": [
+    386,
+    388
+   ],
+   "chunk_id": "9ab061897351bc82ff8abe5c6fd89392",
+   "chunk_pages": [
+    386,
+    386
+   ],
+   "chunk_sha": "3de785fb56967808",
+   "query": "In the induction proof of the formula for the sum of the first n integers, how do you use the assumption that the formula holds for k to derive it for k+1?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Logic and Proofs > Mathematical Statements > Section Preview",
+   "section_pages": [
+    34,
+    36
+   ],
+   "chunk_id": "1c4443ce2b89658626567f55c11c12d5",
+   "chunk_pages": [
+    34,
+    34
+   ],
+   "chunk_sha": "ee08b253b27e3edd",
+   "query": "How does a valid argument differ from a sound argument in mathematical reasoning?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Counting > Combinations and Permutations > Counting Sets",
+   "section_pages": [
+    254,
+    258
+   ],
+   "chunk_id": "6be08e75b3763f419a7067b46c821c23",
+   "chunk_pages": [
+    254,
+    254
+   ],
+   "chunk_sha": "289fe890af99d0d8",
+   "query": "How many injective functions are there from a set of size k to a set of size n?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Counting > Non-Disjoint Outcomes > The Principle of Inclusion/Exclusion",
+   "section_pages": [
+    242,
+    244
+   ],
+   "chunk_id": "65e855494e705f68d9916aeec476da1e",
+   "chunk_pages": [
+    243,
+    243
+   ],
+   "chunk_sha": "93ac3ed59636e4c5",
+   "query": "How many 7-bit strings with exactly four ones either begin with two ones or end with two zeros (or both)?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Graph Theory > Relations and Graphs > Equivalence Relations",
+   "section_pages": [
+    192,
+    193
+   ],
+   "chunk_id": "904086976993f2c36cd7c1f47f2ad158",
+   "chunk_pages": [
+    192,
+    192
+   ],
+   "chunk_sha": "a6a7d2d99ea9aef2",
+   "query": "How does the passage prove that the \"is a multiple of\" relation is transitive?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Counting > Advanced Counting Using PIE > Counting Functions",
+   "section_pages": [
+    316,
+    321
+   ],
+   "chunk_id": "e2eb047c7bcaa74500442b5eb502fa34",
+   "chunk_pages": [
+    318,
+    318
+   ],
+   "chunk_sha": "573eeacf07ea481e",
+   "query": "How many onto maps exist from {1,2,3,4,5} to the two-element set {a,b}?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Counting > Counting Multisets > Reading Questions",
+   "section_pages": [
+    272,
+    272
+   ],
+   "chunk_id": "fe2175aebf46f824cccfdaf4a2b65f70",
+   "chunk_pages": [
+    272,
+    272
+   ],
+   "chunk_sha": "08810288a6959561",
+   "query": "For the equation x1 + x2 + x3 + x4 + x5 = 13, how many integer solutions are there when (a) each xi ≥ 0, (b) each xi ≥ 1, and (c) each xi ≥ 2?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Additional Topics > Generating Functions > Solving Recurrence Relations with Generating Functions",
+   "section_pages": [
+    447,
+    448
+   ],
+   "chunk_id": "6ad54c9a8131edaa97968c7979e80152",
+   "chunk_pages": [
+    447,
+    447
+   ],
+   "chunk_sha": "65d39143b9a9b3e8",
+   "query": "What generating function results from convolving the sequence 1,1,1,... with 1,2,3,4,..., and which sequence does that produce?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Sequences > Describing Sequences > Partial Sums and Differences",
+   "section_pages": [
+    339,
+    341
+   ],
+   "chunk_id": "ec1e7a74412054e4f69ba52d0ac2ec95",
+   "chunk_pages": [
+    339,
+    339
+   ],
+   "chunk_sha": "d5f7556c2ee25d06",
+   "query": "What closed-form formula describes the sequence (0, 2, 6, 12, 20, 30, 42, ...)?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Sequences > Proof by Induction > Section Preview",
+   "section_pages": [
+    383,
+    383
+   ],
+   "chunk_id": "e8008c82d662dc3485ea31b321d2919a",
+   "chunk_pages": [
+    383,
+    383
+   ],
+   "chunk_sha": "30071ca975d13db3",
+   "query": "What is the ones (rightmost) digit of 6^n — does it change for different values of n?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Counting > Advanced Counting Using PIE > Counting Derangements",
+   "section_pages": [
+    315,
+    315
+   ],
+   "chunk_id": "18196b341117c6663a765f3f27c51714",
+   "chunk_pages": [
+    315,
+    315
+   ],
+   "chunk_sha": "5baf8eef4a8f0e5c",
+   "query": "How many derangements are there of 4 elements?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Introduction and Preliminaries > Discrete Structures > Sequences",
+   "section_pages": [
+    27,
+    28
+   ],
+   "chunk_id": "aac37ee45c21b7d735b1cdb281cfea4b",
+   "chunk_pages": [
+    27,
+    27
+   ],
+   "chunk_sha": "ba4510554201f3d8",
+   "query": "If f(n)=2·f(n-1) with f(0)=3, what is the value of f(5)?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Graph Theory > Euler Trails and Circuits > Section Preview",
+   "section_pages": [
+    161,
+    162
+   ],
+   "chunk_id": "5fb47d6e67ab25371ee744afc32613b6",
+   "chunk_pages": [
+    161,
+    161
+   ],
+   "chunk_sha": "bc55aebb0c4754d6",
+   "query": "Is it possible for a spider on an octahedron to move from face to face so that each edge is crossed exactly once, and if so what path achieves this?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Sequences > Describing Sequences > Section Preview",
+   "section_pages": [
+    331,
+    332
+   ],
+   "chunk_id": "9bf2c2cb1400369d436e71dbaeaf83e0",
+   "chunk_pages": [
+    331,
+    331
+   ],
+   "chunk_sha": "2dbd62510b2ac9e1",
+   "query": "What skills should I have gained by the end of this section?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Counting > Non-Disjoint Outcomes > Counting with Venn Diagrams",
+   "section_pages": [
+    239,
+    241
+   ],
+   "chunk_id": "b7da81110a4997d8cbf3e3bf4e43c25c",
+   "chunk_pages": [
+    240,
+    240
+   ],
+   "chunk_sha": "ebb25562a8d7a362",
+   "query": "How many 7-bit strings of weight 4 begin with the bits 11?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Sequences > Exponential Sequences > Summing Geometric Sequences: Multiply, Shift, and Subtract",
+   "section_pages": [
+    374,
+    375
+   ],
+   "chunk_id": "d92d96c18a24dce6d11da42d96c67aa0",
+   "chunk_pages": [
+    374,
+    374
+   ],
+   "chunk_sha": "9b05554df09485f6",
+   "query": "For the recurrence where each term equals five times the previous term minus six times the one before that, with a0 = 1 and a1 = 2, what are the first five terms?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Graph Theory > Relations and Graphs > Equivalence Classes and Partitions",
+   "section_pages": [
+    194,
+    196
+   ],
+   "chunk_id": "fe8f3f017bfc8c2337c2603f4c778299",
+   "chunk_pages": [
+    194,
+    194
+   ],
+   "chunk_sha": "a5c8fe9df768ed83",
+   "query": "In the 'is multiple of' relation on A = {1,2,3,4,5,6}, which elements belong to the relation class of 2?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Introduction and Preliminaries > Discrete Structures > Reading Questions",
+   "section_pages": [
+    31,
+    32
+   ],
+   "chunk_id": "986db5eb4e85868587c478a89d6fceb7",
+   "chunk_pages": [
+    31,
+    31
+   ],
+   "chunk_sha": "3417824a2a8fdad2",
+   "query": "Is a collection of double-six dominoes a mathematical set, and what discrete structure best models a single domino (ordered or unordered pair of numbers)?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Counting > Advanced Counting Using PIE > PIE for Multisets",
+   "section_pages": [
+    311,
+    314
+   ],
+   "chunk_id": "1170b3cec6a74b07273678615386d533",
+   "chunk_pages": [
+    314,
+    314
+   ],
+   "chunk_sha": "24dc9d0ea27b7ef5",
+   "query": "How many nonnegative integer solutions are there to x1 + x2 + x3 + x4 + x5 = 13?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Sequences > Describing Sequences > Sequences in python",
+   "section_pages": [
+    342,
+    342
+   ],
+   "chunk_id": "0f8690fef36c94ca9038402581507c9a",
+   "chunk_pages": [
+    342,
+    342
+   ],
+   "chunk_sha": "1ac68774fd0f2d2d",
+   "query": "What should the return expression be in the Python function so the closed-form produces a0 = 1 (and yields a(3) = 15) for the sequence 1,3,7,15,...?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Graph Theory > Planar Graphs > Section Preview",
+   "section_pages": [
+    149,
+    150
+   ],
+   "chunk_id": "669ed79f38d4d88e3d8eb457d59c6d07",
+   "chunk_pages": [
+    149,
+    149
+   ],
+   "chunk_sha": "c106100fa67fe420",
+   "query": "What do we call a connected graph that can be drawn so that none of its edges cross?"
+  },
+  {
+   "book": "dmoi_discrete_math",
+   "domain": "discrete math",
+   "section": "Logic and Proofs > Proofs about Discrete Structures > Proofs about Functions",
+   "section_pages": [
+    107,
+    108
+   ],
+   "chunk_id": "f5f5899bf8dd2a31478eea94f76ec232",
+   "chunk_pages": [
+    107,
+    107
+   ],
+   "chunk_sha": "3ee0110d1cf29210",
+   "query": "What is the definition of an injective (one-to-one) function f: A → B?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Block Cipher Modes of Operation > Security of OFB Mode",
+   "section_pages": [
+    160,
+    162
+   ],
+   "chunk_id": "471c6d89095dd9cf419f23aabd72c045",
+   "chunk_pages": [
+    161,
+    161
+   ],
+   "chunk_sha": "0172cff8a9a0a836",
+   "query": "What assumption about the underlying block cipher F is needed to prove CPA$ security for OFB mode?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Pseudorandom Functions & Block Ciphers > Relating PRFs and Block Ciphers",
+   "section_pages": [
+    132,
+    134
+   ],
+   "chunk_id": "222077e7412013d20304ef37f9a858b6",
+   "chunk_pages": [
+    133,
+    133
+   ],
+   "chunk_sha": "500889f581df3dc5",
+   "query": "In a single Feistel round that turns F:{0,1}^n→{0,1}^n into a 2n-bit permutation, if the input is left half L and right half R, what are the two output halves expressed using F and XOR?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Review of Concepts & Notation > Probability",
+   "section_pages": [
+    16,
+    17
+   ],
+   "chunk_id": "04ed0a138f58a0871ae256cde9dbdbe8",
+   "chunk_pages": [
+    17,
+    17
+   ],
+   "chunk_sha": "e5223f98c25116c9",
+   "query": "What is the probability that two fair six-sided dice show the same face?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Block Cipher Modes of Operation > Padding & Ciphertext Stealing",
+   "section_pages": [
+    163,
+    172
+   ],
+   "chunk_id": "a1146dd0933d095651e2a6d7924ecd60",
+   "chunk_pages": [
+    164,
+    164
+   ],
+   "chunk_sha": "f9ba4971db3858d1",
+   "query": "Why does ANSI X.923 (and other padding schemes) require adding a whole extra block of padding when the original data length is already a multiple of the block size?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Authenticated Encryption & AEAD > Definitions",
+   "section_pages": [
+    226,
+    227
+   ],
+   "chunk_id": "2e14a25ca427c539b10561c70d447784",
+   "chunk_pages": [
+    227,
+    227
+   ],
+   "chunk_sha": "99928bfcf204e3cf",
+   "query": "How does binding an authenticated ciphertext to its position in the conversation (e.g., the 5th message) prevent an attacker from replaying that ciphertext later?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Review of Concepts & Notation > Strings",
+   "section_pages": [
+    15,
+    15
+   ],
+   "chunk_id": "32a4e723b4871db753f27d430c250f94",
+   "chunk_pages": [
+    15,
+    15
+   ],
+   "chunk_sha": "c9710640f5302270",
+   "query": "How do you quickly compute 7500 mod 8 by using a congruence for 7 modulo 8?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Chosen Ciphertext Attacks > What Went Wrong?",
+   "section_pages": [
+    176,
+    178
+   ],
+   "chunk_id": "67eeea900f2731a517d1b7e813894b06",
+   "chunk_pages": [
+    176,
+    176
+   ],
+   "chunk_sha": "dec88c95b0965b02",
+   "query": "How can a padding oracle plus XORing be used to recover the byte at position -4 of a block when the last three bytes are already known?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "One-Time Pad & Kerckhoffs' Principle > What Is [Not] Cryptography?",
+   "section_pages": [
+    21,
+    23
+   ],
+   "chunk_id": "14fa72caacb3e5b65de7bc4f0bd52bd4",
+   "chunk_pages": [
+    22,
+    22
+   ],
+   "chunk_sha": "21eff1ad120dda32",
+   "query": "Why do Bob and Eve need different information to make encryption work, and what are the downsides of relying on secrecy of the encryption/decryption algorithms if an attacker later learns them?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Diffie-Hellman Key Agreement > Cyclic Groups",
+   "section_pages": [
+    265,
+    265
+   ],
+   "chunk_id": "f82ead3fde951817340dc6d4c9ed8687",
+   "chunk_pages": [
+    265,
+    265
+   ],
+   "chunk_sha": "6f39c78df20d8618",
+   "query": "What elements do the powers of 3 produce mod 13?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Diffie-Hellman Key Agreement > Diffie-Hellman Key Agreement",
+   "section_pages": [
+    266,
+    266
+   ],
+   "chunk_id": "3a8a3dda400bcc119409ec5cf33ff05b",
+   "chunk_pages": [
+    266,
+    266
+   ],
+   "chunk_sha": "9ba194089abb3b0a",
+   "query": "In Diffie-Hellman, what public group parameters do the parties agree on before picking their secret exponents?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Public-Key Encryption > ElGamal Encryption",
+   "section_pages": [
+    275,
+    277
+   ],
+   "chunk_id": "0d73af8dc56d0556bb6df0490b9a7313",
+   "chunk_pages": [
+    275,
+    275
+   ],
+   "chunk_sha": "068cccd5c22ba37a",
+   "query": "Why does the hybrid/transition argument succeed for public-key encryption schemes but fail for symmetric-key schemes in the proof sketch?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Review of Concepts & Notation > Notation in Pseudocode",
+   "section_pages": [
+    18,
+    18
+   ],
+   "chunk_id": "2a498559565d86bcc56030cb86f05135",
+   "chunk_pages": [
+    18,
+    18
+   ],
+   "chunk_sha": "c5fb28dc8a9fc1bb",
+   "query": "In pseudocode, what does the notation \"x ← D\" mean when D is a probability distribution?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Security Against Chosen Plaintext Attacks > Pseudorandom Ciphertexts",
+   "section_pages": [
+    144,
+    145
+   ],
+   "chunk_id": "38ab63bd773026a8d476a4242d4c6761",
+   "chunk_pages": [
+    145,
+    145
+   ],
+   "chunk_sha": "35bc5d0136ab03f1",
+   "query": "Why does switching the argument passed to ctxt from mL to mR not affect the library's behavior in these hybrid games?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Pseudorandom Generators > Extending the Stretch of a PRG",
+   "section_pages": [
+    103,
+    108
+   ],
+   "chunk_id": "d431936e4ab299205007a2ee656f2362",
+   "chunk_pages": [
+    108,
+    108
+   ],
+   "chunk_sha": "4b8587a9c011e4f8",
+   "query": "Why does revealing the seed together with the PRG output make H2 insecure even when the underlying PRG is secure?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "The Basics of Provable Security > How to Demonstrate Insecurity with Attacks",
+   "section_pages": [
+    41,
+    43
+   ],
+   "chunk_id": "0e383b8887b5510046af81c561339377",
+   "chunk_pages": [
+    41,
+    41
+   ],
+   "chunk_sha": "834b9912fa1fa1a8",
+   "query": "When playing a library-distinguishing game, is the calling program allowed to adapt its behavior based on random values sampled privately inside the library (for example a secret key)?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Review of Concepts & Notation > Modular Arithmetic",
+   "section_pages": [
+    12,
+    14
+   ],
+   "chunk_id": "cd983554ded3fc5a5041d73acf49c073",
+   "chunk_pages": [
+    13,
+    13
+   ],
+   "chunk_sha": "0d1fd3a7125de4e2",
+   "query": "Why is 99 congruent to 19 modulo 10 true, but the equation 99 = 19 % 10 false?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Pseudorandom Generators > Definitions",
+   "section_pages": [
+    96,
+    97
+   ],
+   "chunk_id": "cbfd0a1bdbfd56b68fbaf1975f1d3124",
+   "chunk_pages": [
+    96,
+    96
+   ],
+   "chunk_sha": "20095714d703b879",
+   "query": "Why must the 2λ-bit value derived from the shared key be uniformly distributed for the one-time pad idea to work?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Basing Cryptography on Intractable Computations > Birthday Probabilities & Sampling With/out Replacement",
+   "section_pages": [
+    87,
+    95
+   ],
+   "chunk_id": "f526d1cdd3ff2ea12322e37ba2575fbc",
+   "chunk_pages": [
+    92,
+    92
+   ],
+   "chunk_sha": "02d100a3e10a32be",
+   "query": "Why does Lhyb-R’s retrying (rejection sampling) produce the same outcome as sampling directly from {0,1}^λ excluding R?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "RSA & Digital Signatures > ``Dividing'' Mod n",
+   "section_pages": [
+    238,
+    242
+   ],
+   "chunk_id": "3e79ef99bc90e5c5bac6c5c42bdefa0a",
+   "chunk_pages": [
+    239,
+    239
+   ],
+   "chunk_sha": "2a96a5e67d964436",
+   "query": "Why is there a multiplicative inverse for 2 mod 15 (so we can 'divide by 2') but no integer y satisfying 3·y ≡ 1 (mod 15), i.e. why can't we 'divide by 3' mod 15?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "The Basics of Provable Security > How to Prove Security with The Hybrid Technique",
+   "section_pages": [
+    44,
+    48
+   ],
+   "chunk_id": "65e77adbc3d6a1deadfc15d262d15719",
+   "chunk_pages": [
+    44,
+    44
+   ],
+   "chunk_sha": "61924fb9c4ea8730",
+   "query": "Why in the Lots-R linking does the ciphertext equal a uniformly random k, and how does that lead to probability 1/2^λ that the ciphertext is the all-zero string?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Pseudorandom Functions & Block Ciphers > Block Ciphers (Pseudorandom Permutations)",
+   "section_pages": [
+    131,
+    131
+   ],
+   "chunk_id": "e4c9c2f9923f070e218ee545c7fc2f8f",
+   "chunk_pages": [
+    131,
+    131
+   ],
+   "chunk_sha": "d6bfe8bf583274c2",
+   "query": "If a PRF maps n-bit inputs to n-bit outputs, does the PRF security definition guarantee that the keyed function is invertible (can you recover x from k and F(k,x))?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Hash Functions > Merkle-Damgård Construction",
+   "section_pages": [
+    216,
+    218
+   ],
+   "chunk_id": "36ffafe1b8488df1edbde92b79d8676d",
+   "chunk_pages": [
+    217,
+    217
+   ],
+   "chunk_sha": "6f3b87cd9a44504d",
+   "query": "In the example with t = 16 and a 40-bit message, how many zero bits are appended to make the message length a multiple of the block size before adding the length block?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "One-Time Pad & Kerckhoffs' Principle > Specifics of One-Time Pad",
+   "section_pages": [
+    24,
+    31
+   ],
+   "chunk_id": "ad6a8486b1b678a81d48906fa6eb4742",
+   "chunk_pages": [
+    28,
+    28
+   ],
+   "chunk_sha": "929cfe6394485c02",
+   "query": "How does the one-time pad reconcile that a ciphertext can be decrypted if you know the key but gives no information about the message to an eavesdropper who lacks the key?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "RSA & Digital Signatures > Chinese Remainder Theorem",
+   "section_pages": [
+    251,
+    254
+   ],
+   "chunk_id": "1ebc45ed1226fe922c5fd897dd271e05",
+   "chunk_pages": [
+    251,
+    251
+   ],
+   "chunk_sha": "fa29570719ef8ec6",
+   "query": "Which congruences modulo 3, 5, and 7 describe the Sunzi remainder puzzle from the passage?"
+  },
+  {
+   "book": "joy_of_crypto",
+   "domain": "cryptography",
+   "section": "Hash Functions > Security Properties for Hash Functions",
+   "section_pages": [
+    212,
+    215
+   ],
+   "chunk_id": "5c473074ab5ddfdeae1a79ef0a0f33b4",
+   "chunk_pages": [
+    215,
+    215
+   ],
+   "chunk_sha": "5cec3ad5d6c73540",
+   "query": "How does adding secret randomness to a library stop a calling program from being able to prepare a precomputed collision for a hash function?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "7   Packets > 7.5   Epilog",
+   "section_pages": [
+    184,
+    184
+   ],
+   "chunk_id": "a547799d126b99808c1f3514d9294fc2",
+   "chunk_pages": [
+    184,
+    184
+   ],
+   "chunk_sha": "91bed12f567bb5ca",
+   "query": "How does the first code bit indicate whether an error occurred and how do the other three code bits give the position of the incorrect data bit?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "16   UDP Transport > 16.5   Remote Procedure Call (RPC)",
+   "section_pages": [
+    395,
+    399
+   ],
+   "chunk_id": "5d78ec5cb40ba2497428da8353acec25",
+   "chunk_pages": [
+    397,
+    397
+   ],
+   "chunk_sha": "883dd94997edc040",
+   "query": "What was the typical size of an NFS data block and how was it transmitted over Ethernet?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "32   The ns-3 Network Simulator > 32.2   A Single TCP Sender",
+   "section_pages": [
+    890,
+    898
+   ],
+   "chunk_id": "97ba9a145e0f3ccd1d86a277b2eaf8f1",
+   "chunk_pages": [
+    895,
+    895
+   ],
+   "chunk_sha": "4ae8218a2eb8275d",
+   "query": "In the generated pcap files (for example basic1-1-0.pcap), what do the two numeric fields after the filename root correspond to?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "24   Token Bucket Rate Limiting > 24.8   Token Bucket Through Multiple Routers",
+   "section_pages": [
+    606,
+    606
+   ],
+   "chunk_id": "161fff3509d4a1ae1a729d56d3d73074",
+   "chunk_pages": [
+    606,
+    606
+   ],
+   "chunk_sha": "e0a4bad9b7d176a9",
+   "query": "How can you compute an upper bound on a router’s queuing delay from a flow’s token-bucket parameters r and B?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "24   Token Bucket Rate Limiting > 24.3   Multiple Token Buckets",
+   "section_pages": [
+    601,
+    601
+   ],
+   "chunk_id": "380a63371c1f4cc320bc0c8df50dc720",
+   "chunk_pages": [
+    601,
+    601
+   ],
+   "chunk_sha": "1879b4defafce1f6",
+   "query": "In the example, what are the parameters of the two token-bucket filters (the peak-rate/small-bucket one and the average-rate/large-bucket one)?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "15   Border Gateway Protocol (BGP) > 15.2   AS-Paths and Route Aggregation",
+   "section_pages": [
+    348,
+    348
+   ],
+   "chunk_id": "1afee1df37bca5e108b2a892bf37f12f",
+   "chunk_pages": [
+    348,
+    348
+   ],
+   "chunk_sha": "f13fba380d2f8dfd",
+   "query": "What trade-off does BGP face between advertising exact AS-paths to destinations and merging multiple address prefixes into a single aggregated prefix?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "18   TCP Issues and Alternatives > 18.14   TCP timers",
+   "section_pages": [
+    443,
+    443
+   ],
+   "chunk_id": "4a47949ce722bcaf04db09bb08c09a7d",
+   "chunk_pages": [
+    443,
+    443
+   ],
+   "chunk_sha": "6e69dc8d27f77953",
+   "query": "How does Multipath TCP use multiple interfaces to maintain a single end-to-end connection?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "23   Queuing and Scheduling > 23.6   Applications of Fair Queuing",
+   "section_pages": [
+    581,
+    582
+   ],
+   "chunk_id": "0e4fe26c3324623c1d9bf69884485d97",
+   "chunk_pages": [
+    581,
+    581
+   ],
+   "chunk_sha": "0fa78106f22c602d",
+   "query": "How does stochastic fair queuing assign TCP connections to queues, and what does it do to mitigate bandwidth loss when multiple connections collide in the same bucket?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "9   IP version 4 > 9.7   Network Address Translation",
+   "section_pages": [
+    230,
+    234
+   ],
+   "chunk_id": "d93da1ad1d3773a6a2841c72ee707298",
+   "chunk_pages": [
+    232,
+    232
+   ],
+   "chunk_sha": "63d1a4d3c6e18169",
+   "query": "Does a NAT router create its own TCP connections to external hosts or does it just forward the packets and monitor them to detect connection closure?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "11   IPv6 > 11.2   IPv6 Addresses",
+   "section_pages": [
+    266,
+    269
+   ],
+   "chunk_id": "6b06427e1fd39f61812439472f4525fa",
+   "chunk_pages": [
+    268,
+    268
+   ],
+   "chunk_sha": "48ac95328795d740",
+   "query": "How is a Modified EUI-64 interface identifier formed from a 48-bit Ethernet MAC address, for example 00:a0:cc:24:b0:e4?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "26   Network Management and SNMP > 26.13   Network Management Systems",
+   "section_pages": [
+    677,
+    677
+   ],
+   "chunk_id": "e21b5c0d402ebc7accb3c98d0eb2d464",
+   "chunk_pages": [
+    677,
+    677
+   ],
+   "chunk_sha": "f2ef957b2ba50184",
+   "query": "What transport does gNMI use, and why does that reliable transport let devices be configured to report only changes?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "1   An Overview of Networks > 1.13   Firewalls",
+   "section_pages": [
+    47,
+    47
+   ],
+   "chunk_id": "d14ab54fd3c25e417fd4e6015d837909",
+   "chunk_pages": [
+    47,
+    47
+   ],
+   "chunk_sha": "d6c59e20d181a5c6",
+   "query": "How do typical home routers help protect internal machines in addition to conserving IPv4 addresses?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "6   Links > 6.3   Epilog",
+   "section_pages": [
+    171,
+    171
+   ],
+   "chunk_id": "4d05063ebfa8aa32958ad48bacd53a85",
+   "chunk_pages": [
+    171,
+    171
+   ],
+   "chunk_sha": "7506c94d6b4fc2a2",
+   "query": "Which 100BASE optical standard supports distances up to about 40 km?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "30   Mininet > 30.1   Installing Mininet",
+   "section_pages": [
+    794,
+    795
+   ],
+   "chunk_id": "58c3de12f9c8f8777971098b6a2f5576",
+   "chunk_pages": [
+    794,
+    794
+   ],
+   "chunk_sha": "3e94d1438995cd67",
+   "query": "What are the default login credentials for the Mininet virtual machine, and how do I run Mininet commands with root privileges?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "14   Large-Scale IP Routing > 14.1   Classless Internet Domain Routing: CIDR",
+   "section_pages": [
+    331,
+    332
+   ],
+   "chunk_id": "cb074ac3333b2b115650317399ded035",
+   "chunk_pages": [
+    332,
+    332
+   ],
+   "chunk_sha": "8be381dc79aa23c9",
+   "query": "What problems with Class B and Class C addressing led to the adoption of CIDR?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "24   Token Bucket Rate Limiting > 24.11   Linux HTB",
+   "section_pages": [
+    609,
+    609
+   ],
+   "chunk_id": "1a40ff28dd68c5b145207b1dd0f2f24d",
+   "chunk_pages": [
+    609,
+    609
+   ],
+   "chunk_sha": "1dfa5425ddde07ac",
+   "query": "What attributes are configured for each HTB tree node, and how does the node ceiling rate affect sending and borrowing?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "29   Public-Key Encryption > 29.3   Trust and the Man in the Middle",
+   "section_pages": [
+    755,
+    755
+   ],
+   "chunk_id": "dc6e3c809dba53283257e1bfb6bdbc2e",
+   "chunk_pages": [
+    755,
+    755
+   ],
+   "chunk_sha": "fa11fd588d409cc7",
+   "query": "How do key-signing parties (the web of trust) differ from certificate authorities in how public keys are associated with their owners?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "12   IPv6 Additional Features > 12.2   ICMPv6",
+   "section_pages": [
+    285,
+    286
+   ],
+   "chunk_id": "221717acf13e321f411bf01c97ff0f60",
+   "chunk_pages": [
+    285,
+    285
+   ],
+   "chunk_sha": "c4bbae0affd40212",
+   "query": "Why are most IPv6 host addresses globally reachable while many IPv4 hosts are hidden behind NAT?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "9   IP version 4 > 9.8   Unnumbered Interfaces",
+   "section_pages": [
+    235,
+    235
+   ],
+   "chunk_id": "c43609fcca3f2d7a4747e37e0ed5e162",
+   "chunk_pages": [
+    235,
+    235
+   ],
+   "chunk_sha": "371a2dd3d506c5a4",
+   "query": "Why does a router that uses a point-to-point link with no IP address need at least one other interface that has an IP address?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "18   TCP Issues and Alternatives > 18.15   Variants and Alternatives",
+   "section_pages": [
+    443,
+    451
+   ],
+   "chunk_id": "d37ee928f3793cfa9bd83eb42c43f558",
+   "chunk_pages": [
+    449,
+    449
+   ],
+   "chunk_sha": "367fe4a2c017ceac",
+   "query": "If QUIC has no special flag in the IP or UDP headers, how can network tools or middleboxes recognize QUIC traffic?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "8   Abstract Sliding Windows > 8.1   Building Reliable Transport: Stop-and-Wait",
+   "section_pages": [
+    191,
+    195
+   ],
+   "chunk_id": "2ca43a95af2143fdd26f45c41ede2828",
+   "chunk_pages": [
+    191,
+    191
+   ],
+   "chunk_sha": "ec109a4b477c8a5a",
+   "query": "What is the retransmit-on-timeout strategy and what name is given to protocols that use it?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "11   IPv6 > 11.8   Epilog",
+   "section_pages": [
+    283,
+    283
+   ],
+   "chunk_id": "09c0f7a2064e3b4728bf649c047efafe",
+   "chunk_pages": [
+    283,
+    283
+   ],
+   "chunk_sha": "2ec104e6173ce601",
+   "query": "What is the IAID in DHCPv6 and why do clients supply different IAIDs when requesting temporary versus permanent addresses?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "24   Token Bucket Rate Limiting > 24.9   Delay Constraints",
+   "section_pages": [
+    606,
+    608
+   ],
+   "chunk_id": "8e16984044eb555fb333047918292400",
+   "chunk_pages": [
+    608,
+    608
+   ],
+   "chunk_sha": "c79ab95e2ac2ad2a",
+   "query": "If TB3 contributes three packets for every two from TB2 and the root releases 4 packets/ms, how many packets per ms does sender B receive?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "20   Dynamics of TCP > 20.4   Epilog",
+   "section_pages": [
+    499,
+    499
+   ],
+   "chunk_id": "7009df7d0e228bfe4d74dd87db317b31",
+   "chunk_pages": [
+    499,
+    499
+   ],
+   "chunk_sha": "0b3768c8cca5831c",
+   "query": "Why does the text say we'd need a 400 Gbps R–C link (or huge A–R delay) to observe a 10,000× reduction in cwnd given the minimum cwnd of 1.0?"
+  },
+  {
+   "book": "dordal_networks",
+   "domain": "networking",
+   "section": "32   The ns-3 Network Simulator > 32.1   Installing and Running ns-3",
+   "section_pages": [
+    889,
+    889
+   ],
+   "chunk_id": "c446233312ed5dc49b98395bc07958e8",
+   "chunk_pages": [
+    889,
+    889
+   ],
+   "chunk_sha": "e1471820e2f31ae1",
+   "query": "What programming language are ns-3 simulation programs written in, and which call initiates the simulation run?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Multitasking > Context switching",
+   "section_pages": [
+    70,
+    70
+   ],
+   "chunk_id": "080ab3a7063839c4b3e3fbda4cf2b32e",
+   "chunk_pages": [
+    70,
+    70
+   ],
+   "chunk_sha": "27dd8f70bf78bd8d",
+   "query": "What responsibilities does the hardware have when an interrupt happens, and which item does it save so the kernel can resume the interrupted process?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Caching > Programming for cache performance",
+   "section_pages": [
+    63,
+    63
+   ],
+   "chunk_id": "7ffccdf6c0e8bf30326ba990672ab573",
+   "chunk_pages": [
+    63,
+    63
+   ],
+   "chunk_sha": "7d577d8da5472613",
+   "query": "Why do accesses that touch only one element per fetched block produce the worst miss penalty?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Threads > Creating threads",
+   "section_pages": [
+    76,
+    77
+   ],
+   "chunk_id": "52ae43cff48394a8ba74d6ff96de63e1",
+   "chunk_pages": [
+    77,
+    77
+   ],
+   "chunk_sha": "46e9bf386f124689",
+   "query": "According to the example, what value does pthread_create return on success and what does the make_thread wrapper return?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Virtual memory > Address spaces",
+   "section_pages": [
+    28,
+    28
+   ],
+   "chunk_id": "562c847c5ae4e9ceda3acca0ce49e163",
+   "chunk_pages": [
+    28,
+    28
+   ],
+   "chunk_sha": "5dd5f344dadec28d",
+   "query": "What does GiB stand for and how many bytes are in one GiB?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Condition variables > Producers and consumers",
+   "section_pages": [
+    86,
+    86
+   ],
+   "chunk_id": "bdaaa4626f69019db694f5bf8719553b",
+   "chunk_pages": [
+    86,
+    86
+   ],
+   "chunk_sha": "3f5ba4ad269cf925",
+   "query": "How many iterations do the producer and consumer loops run in this example?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Caching > Paging",
+   "section_pages": [
+    66,
+    68
+   ],
+   "chunk_id": "5e069c8b68f03322c7363de97baa2f6c",
+   "chunk_pages": [
+    67,
+    67
+   ],
+   "chunk_sha": "5e398b0e8e076e88",
+   "query": "How does swapping out pages that a process never accesses help the OS use physical memory more efficiently and mitigate memory leaks?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Caching > Locality",
+   "section_pages": [
+    59,
+    59
+   ],
+   "chunk_id": "b1b64ba5389a787b1884b03daa2d7e16",
+   "chunk_pages": [
+    59,
+    59
+   ],
+   "chunk_sha": "ce2949544ca4a1d0",
+   "query": "What are typical sizes and access latencies for L1, L2, and L3 CPU caches?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Memory management > Memory leaks",
+   "section_pages": [
+    53,
+    54
+   ],
+   "chunk_id": "cb5e6f80f55d3b64f527b74ff808de75",
+   "chunk_pages": [
+    53,
+    53
+   ],
+   "chunk_sha": "eea0551a8f8a9aac",
+   "query": "If a library allocates heap memory, what should it provide or specify about freeing that memory?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Semaphores in C > POSIX Semaphores",
+   "section_pages": [
+    93,
+    94
+   ],
+   "chunk_id": "c88a9e76e31525a1e415ead428594421",
+   "chunk_pages": [
+    94,
+    94
+   ],
+   "chunk_sha": "49451dc0345170da",
+   "query": "In the provided implementation, which POSIX calls do semaphore_wait and semaphore_signal wrap, and how do those wrappers respond when the calls fail?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Compilation > Object code",
+   "section_pages": [
+    16,
+    16
+   ],
+   "chunk_id": "e04c3ec0279d2d52c8374d1d3f78d428",
+   "chunk_pages": [
+    16,
+    16
+   ],
+   "chunk_sha": "7cbfe07b7a5226d8",
+   "query": "What does the gcc -c option do when compiling a C file?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Processes > UNIX processes",
+   "section_pages": [
+    24,
+    26
+   ],
+   "chunk_id": "dfc41006615c2ce69fef0a09cc22a267",
+   "chunk_pages": [
+    24,
+    24
+   ],
+   "chunk_sha": "58d164c67b4e5c6c",
+   "query": "In the example, what process does the shell spawn when you type the command make?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Processes > Abstraction and virtualization",
+   "section_pages": [
+    21,
+    21
+   ],
+   "chunk_id": "9df3f38e6eec73c7bcf4e1bf2c3317d0",
+   "chunk_pages": [
+    21,
+    21
+   ],
+   "chunk_sha": "caa481fa7182774f",
+   "query": "What does the text define as an abstraction in software, and what examples are given to illustrate it?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Multitasking > The process life cycle",
+   "section_pages": [
+    71,
+    71
+   ],
+   "chunk_id": "432a7a321d42f783639399667a744fd6",
+   "chunk_pages": [
+    71,
+    71
+   ],
+   "chunk_sha": "ad82ab6bbb958ebb",
+   "query": "What are the process states the OS records in the PCB and how does each state differ (Running, Ready, Blocked, Done)?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Caching > Caching policy",
+   "section_pages": [
+    65,
+    65
+   ],
+   "chunk_id": "e45a072a1af43fc302b3b5bd1eb879ce",
+   "chunk_pages": [
+    65,
+    65
+   ],
+   "chunk_sha": "d8fee3441d19b176",
+   "query": "Who is responsible for moving data between different levels of the memory hierarchy (registers, caches, and storage)?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Files and file systems > Disk metadata",
+   "section_pages": [
+    39,
+    39
+   ],
+   "chunk_id": "654c820a36fb596c134a018eefb7a7ed",
+   "chunk_pages": [
+    39,
+    39
+   ],
+   "chunk_sha": "41ba5b357e0e50bd",
+   "query": "What metadata fields are kept in a UNIX inode and how many direct block pointers does it hold?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Threads > Mutex",
+   "section_pages": [
+    81,
+    82
+   ],
+   "chunk_id": "54482f85b9f3d958af66258706ec90ad",
+   "chunk_pages": [
+    81,
+    81
+   ],
+   "chunk_sha": "ee798d11c26de888",
+   "query": "Why must pthread_mutex_t be passed by address instead of by value to avoid making a copy and breaking the lock?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Compilation > Understanding errors",
+   "section_pages": [
+    18,
+    20
+   ],
+   "chunk_id": "8be6435eb55429f99c1eb9ce01f274ad",
+   "chunk_pages": [
+    19,
+    19
+   ],
+   "chunk_sha": "4182bc97950819ed",
+   "query": "What runtime error does a C program produce when it divides by zero?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Caching > The memory hierarchy",
+   "section_pages": [
+    64,
+    64
+   ],
+   "chunk_id": "8368da881b0ba7dd858fd6a586c46b7c",
+   "chunk_pages": [
+    64,
+    64
+   ],
+   "chunk_sha": "22702ace1c68f83d",
+   "query": "Why do systems use small caches near the CPU instead of one large memory that is fast, large, and cheap?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Semaphores in C > Make your own semaphores",
+   "section_pages": [
+    97,
+    97
+   ],
+   "chunk_id": "2d9ab20d936cbebae3f873191d74d196",
+   "chunk_pages": [
+    97,
+    97
+   ],
+   "chunk_sha": "a41f817d0df77f81",
+   "query": "When implementing a semaphore with a mutex and condition variable, what purpose does the 'wakeups' field serve in the Semaphore struct?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "More bits and bytes > Representing strings",
+   "section_pages": [
+    48,
+    50
+   ],
+   "chunk_id": "201de98e8312adbca50957e49b4789dd",
+   "chunk_pages": [
+    48,
+    48
+   ],
+   "chunk_sha": "051ab4fbe457ceda",
+   "query": "Why can reading past an array return values left on the stack by a previous function, and why might those values look different if the neighboring variables had different types (like floats)?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Files and file systems > Everything is a file?",
+   "section_pages": [
+    40,
+    42
+   ],
+   "chunk_id": "1c99559a111c46d4480af6ffc6a02e5b",
+   "chunk_pages": [
+    40,
+    40
+   ],
+   "chunk_sha": "cb5cb7cf5a4c47db",
+   "query": "How does treating data as a byte stream let a UNIX pipe be used with standard C file I/O functions like fputs or fprintf?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Memory management > Implementation",
+   "section_pages": [
+    55,
+    56
+   ],
+   "chunk_id": "14ab4b589d566af3bb80b7b5eea9e2a8",
+   "chunk_pages": [
+    55,
+    55
+   ],
+   "chunk_sha": "99d67f70a93239d4",
+   "query": "How do malloc, free, calloc, and realloc typically scale with the allocation size and with the number of free chunks?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Files and file systems > Block allocation",
+   "section_pages": [
+    40,
+    40
+   ],
+   "chunk_id": "534fd02df025f2f4395dd0a79eff419e",
+   "chunk_pages": [
+    40,
+    40
+   ],
+   "chunk_sha": "3957138e79753813",
+   "query": "What are the main objectives a file system's block allocator aims to satisfy?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "Caching > Measuring cache performance",
+   "section_pages": [
+    60,
+    62
+   ],
+   "chunk_id": "ddb76db1e614acd37df7c27ee4cab331",
+   "chunk_pages": [
+    62,
+    62
+   ],
+   "chunk_sha": "cdedf22b5d99cdb7",
+   "query": "How is the average cache miss penalty per access calculated from the measured elapsed time in the provided timing loop?"
+  },
+  {
+   "book": "think_os",
+   "domain": "operating systems",
+   "section": "More bits and bytes > Representing integers",
+   "section_pages": [
+    43,
+    43
+   ],
+   "chunk_id": "f3070460fabf068e65913cb761977847",
+   "chunk_pages": [
+    43,
+    43
+   ],
+   "chunk_sha": "a0362da63ec3839e",
+   "query": "What steps produce the 8-bit two's complement representation of -5 (show the flip-and-add-1 process)?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "2 Statistical Learning > 2.1 What Is Statistical Learning? > 2.1.4 Supervised Versus Unsupervised Learning",
+   "section_pages": [
+    35,
+    36
+   ],
+   "chunk_id": "6e7f653c46de43b6fabda55a4ffe723b",
+   "chunk_pages": [
+    35,
+    35
+   ],
+   "chunk_sha": "f9c1a4d451555be5",
+   "query": "Why can a less flexible model sometimes predict more accurately than a highly flexible one?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "4 Classification > 4.3 Logistic Regression > 4.3.2 Estimating the Regression Coefficients",
+   "section_pages": [
+    149,
+    149
+   ],
+   "chunk_id": "eea0e211b5dd0aa4016281baa77dcfbf",
+   "chunk_pages": [
+    149,
+    149
+   ],
+   "chunk_sha": "16a2050cd35511e3",
+   "query": "How is the log odds (logit) written in a logistic regression model using β0, β1 and X?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "1 Introduction > Organization of This Book",
+   "section_pages": [
+    22,
+    22
+   ],
+   "chunk_id": "a5b4b61b997bb6f396341033f3c2a9ea",
+   "chunk_pages": [
+    22,
+    22
+   ],
+   "chunk_sha": "08f86d78bb97db9a",
+   "query": "What are the goals of the end-of-chapter Python labs and how can readers make use of them?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "10 Deep Learning > 10.8 Interpolation and Double Descent",
+   "section_pages": [
+    439,
+    441
+   ],
+   "chunk_id": "6c57564ff6aac1d78e00f93cf4ddc420",
+   "chunk_pages": [
+    439,
+    439
+   ],
+   "chunk_sha": "6c8ac32879cf6c7d",
+   "query": "In the spline example, when does the training error reach zero and what change occurs in the test error at that model complexity?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "3 Linear Regression > 3.3 Other Considerations in the Regression Model > 3.3.2 Extensions of the Linear Model",
+   "section_pages": [
+    103,
+    108
+   ],
+   "chunk_id": "ce63e21124be5e81e8d99aa4324c4109",
+   "chunk_pages": [
+    108,
+    108
+   ],
+   "chunk_sha": "7505888e0735b735",
+   "query": "For the Auto data quadratic model predicting mpg from horsepower and horsepower^2, what are the estimated intercept and coefficients with their standard errors, t-stats and p-values, and how does the model R^2 compare to the simple linear fit?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "12 Unsupervised Learning > 12.4 Clustering Methods > 12.4.3 Practical Issues in Clustering",
+   "section_pages": [
+    538,
+    540
+   ],
+   "chunk_id": "e47142552dd0b786196b2e68fcfbfadd",
+   "chunk_pages": [
+    540,
+    540
+   ],
+   "chunk_sha": "41204ec4143c1460",
+   "query": "Why is it a problem for algorithms that force every observation into a cluster when some points are outliers, and how do mixture models help in that situation?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "8 Tree-Based Methods > 8.1 The Basics of Decision Trees > 8.1.2 Classification Trees",
+   "section_pages": [
+    344,
+    347
+   ],
+   "chunk_id": "3d01bee6877883c71e0e363139e8af1d",
+   "chunk_pages": [
+    344,
+    344
+   ],
+   "chunk_sha": "279a62980df143cd",
+   "query": "How does the algorithm grow an initial regression tree, prune it into candidate subtrees, and choose the pruning parameter α using K-fold cross-validation?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "11 Survival Analysis and Censored Data > 11.5 Regression Models With a Survival Response > 11.5.4 Example: Publication Data",
+   "section_pages": [
+    488,
+    489
+   ],
+   "chunk_id": "8b75011e9f80aa1a6f15101bf080ac8a",
+   "chunk_pages": [
+    489,
+    489
+   ],
+   "chunk_sha": "d045dbfe44cb0be8",
+   "query": "When plotting the adjusted survival curves for the publication example, how were the representative values for the other predictors chosen (and what was done for the categorical mech variable)?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "6 Linear Model Selection and Regularization > 6.3 Dimension Reduction Methods > 6.3.2 Partial Least Squares",
+   "section_pages": [
+    268,
+    269
+   ],
+   "chunk_id": "d65e6a4ddc256037b7eb7ece87e497ad",
+   "chunk_pages": [
+    268,
+    268
+   ],
+   "chunk_sha": "13f49511fad1f93b",
+   "query": "Why should predictors usually be standardized before performing PCR, and in what situation might you skip standardization?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "6 Linear Model Selection and Regularization > 6.3 Dimension Reduction Methods > 6.3.1 Principal Components Regression",
+   "section_pages": [
+    262,
+    267
+   ],
+   "chunk_id": "c7ff12dc490e25d22e1d8f7ca00486df",
+   "chunk_pages": [
+    264,
+    264
+   ],
+   "chunk_sha": "1812346ec75350a2",
+   "query": "Why does the first principal component provide a good single-number summary of the pop and ad variables in this example?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "2 Statistical Learning > 2.2 Assessing Model Accuracy > 2.2.1 Measuring the Quality of Fit",
+   "section_pages": [
+    38,
+    40
+   ],
+   "chunk_id": "bc1e061eb6a4b7d7e8fc5c09507d2b7e",
+   "chunk_pages": [
+    40,
+    40
+   ],
+   "chunk_sha": "fc6e9ac4f2360908",
+   "query": "In the example, what happens to the training mean squared error as model flexibility grows, and which of the three fitted curves achieved the lowest training MSE?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "13 Multiple Testing > 13.1 A Quick Review of Hypothesis Testing > 13.1.1 Testing a Hypothesis",
+   "section_pages": [
+    564,
+    567
+   ],
+   "chunk_id": "c69305330930b739a8eaa47b4061b9a5",
+   "chunk_pages": [
+    566,
+    566
+   ],
+   "chunk_sha": "6c278640645aa9ef",
+   "query": "For a two-sided test with a standard normal null distribution and observed T = 2.33, what is the p-value?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "12 Unsupervised Learning > 12.3 Missing Values and Matrix Completion",
+   "section_pages": [
+    521,
+    525
+   ],
+   "chunk_id": "bc8ec64debe371c31e03a65117d78d1f",
+   "chunk_pages": [
+    522,
+    522
+   ],
+   "chunk_sha": "cee06d938f0bd712",
+   "query": "If I have the estimated factor matrices Â and B̂ from solving (12.12), how do I compute an estimate for a missing entry x_ij?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "6 Linear Model Selection and Regularization > 6.2 Shrinkage Methods > 6.2.3 Selecting the Tuning Parameter",
+   "section_pages": [
+    260,
+    260
+   ],
+   "chunk_id": "cd0dfcac83cdeda8ed45fdc8420e155d",
+   "chunk_pages": [
+    260,
+    260
+   ],
+   "chunk_sha": "d319b4c1cdcba198",
+   "query": "In the lasso example with ten-fold cross-validation (p = 45, n = 50), what does the model chosen at the CV error minimum do to the coefficients of the true signal predictors compared with the noise predictors?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "7 Moving Beyond Linearity > 7.2 Step Functions",
+   "section_pages": [
+    300,
+    300
+   ],
+   "chunk_id": "5f9edf48f7da95660ab544c894c55f15",
+   "chunk_pages": [
+    300,
+    300
+   ],
+   "chunk_sha": "f1801fb047f3690a",
+   "query": "If I split a continuous predictor X at cutpoints c1,...,cK, how are the interval indicator (dummy) variables defined and how are they included in the least-squares regression model?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "2 Statistical Learning > 2.1 What Is Statistical Learning? > 2.1.3 The Trade-Off Between Prediction Accuracy and Model Interpretability",
+   "section_pages": [
+    33,
+    34
+   ],
+   "chunk_id": "a933ea4904f86d8ee2bc605a63fba979",
+   "chunk_pages": [
+    33,
+    33
+   ],
+   "chunk_sha": "36475f57ad9986de",
+   "query": "Why does using a thin-plate spline with very low smoothness lead to poor performance on new observations?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "4 Classification > 4.6 Generalized Linear Models > 4.6.3 Generalized Linear Models in Greater Generality",
+   "section_pages": [
+    181,
+    181
+   ],
+   "chunk_id": "c6fea933ba881cff7fbb32139baad6d3",
+   "chunk_pages": [
+    181,
+    181
+   ],
+   "chunk_sha": "dde2bee74b4674ce",
+   "query": "How do linear, logistic, and Poisson regression each express the conditional mean of Y in terms of the predictors and coefficients?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "10 Deep Learning > 10.3 Convolutional Neural Networks > 10.3.2 Pooling Layers",
+   "section_pages": [
+    417,
+    417
+   ],
+   "chunk_id": "aaed400979e7848374096edd913dd7fd",
+   "chunk_pages": [
+    417,
+    417
+   ],
+   "chunk_sha": "9ae27d2be5f5d295",
+   "query": "If a convolutional layer uses K different filters, how are the K outputs organized into channels and how does that compare to the input color channels?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "8 Tree-Based Methods > 8.1 The Basics of Decision Trees > 8.1.4 Advantages and Disadvantages of Trees",
+   "section_pages": [
+    348,
+    349
+   ],
+   "chunk_id": "ac920ae9f25b17160e162ad2ef83fee7",
+   "chunk_pages": [
+    348,
+    348
+   ],
+   "chunk_sha": "27c8053dd072fd10",
+   "query": "Why might a decision tree make a split that doesn't decrease classification error, and how can it still be beneficial?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "13 Multiple Testing > 13.1 A Quick Review of Hypothesis Testing > 13.1.2 Type I and Type II Errors",
+   "section_pages": [
+    568,
+    568
+   ],
+   "chunk_id": "d5bc9831ae625401f4ec8b43e5c30adf",
+   "chunk_pages": [
+    568,
+    568
+   ],
+   "chunk_sha": "5b2042b935fc8882",
+   "query": "If we use a 0.05 significance cutoff, what does that imply about how often we'd observe such an extreme p-value when the null hypothesis is actually true?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "3 Linear Regression > 3.4 The Marketing Plan",
+   "section_pages": [
+    118,
+    119
+   ],
+   "chunk_id": "5f1d2f161913b1854ecb52e645504f30",
+   "chunk_pages": [
+    119,
+    119
+   ],
+   "chunk_sha": "0094b8fe03975f5e",
+   "query": "If I want to forecast sales for a single future observation versus estimate the average sales at given ad spend, which type of interval should I use for each and why is the interval for the single prediction larger?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "4 Classification > 4.3 Logistic Regression > 4.3.5 Multinomial Logistic Regression",
+   "section_pages": [
+    153,
+    154
+   ],
+   "chunk_id": "52bd4c354e7b6b5958d83b4d53c7fbad",
+   "chunk_pages": [
+    153,
+    153
+   ],
+   "chunk_sha": "c84a366878ce0138",
+   "query": "What does the model predict for the default probability of a student with a $1,500 credit card balance and $40,000 income?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "12 Unsupervised Learning > 12.4 Clustering Methods > 12.4.2 Hierarchical Clustering",
+   "section_pages": [
+    531,
+    537
+   ],
+   "chunk_id": "fbdab569883531d39e403c61a11947fd",
+   "chunk_pages": [
+    533,
+    533
+   ],
+   "chunk_sha": "4cfb296b17dedefd",
+   "query": "For the dendrogram produced with complete linkage and Euclidean distance, how many clusters result when cutting at height 9 versus at height 5?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "10 Deep Learning > 10.1 Single Layer Neural Networks",
+   "section_pages": [
+    407,
+    408
+   ],
+   "chunk_id": "513336c6fb95f0c09750da330280b4d6",
+   "chunk_pages": [
+    407,
+    407
+   ],
+   "chunk_sha": "2d98d0597fd0dd3f",
+   "query": "In a one-hidden-layer neural network, how are the hidden unit activations hk computed from the input features and weights?"
+  },
+  {
+   "book": "islp_ml",
+   "domain": "machine learning",
+   "section": "6 Linear Model Selection and Regularization > 6.4 Considerations in High Dimensions > 6.4.3 Regression in High Dimensions",
+   "section_pages": [
+    273,
+    273
+   ],
+   "chunk_id": "3788077a7ce4cb6a7cad1f1496f57f4b",
+   "chunk_pages": [
+    273,
+    273
+   ],
+   "chunk_sha": "33dfa63679921086",
+   "query": "In the n=100 simulation where 20 predictors are truly relevant, how did the best amount of lasso regularization change for p=20, p=50, and p=2000, and why did performance collapse when p=2000?"
+  }
+ ]
+}

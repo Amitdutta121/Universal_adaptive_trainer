@@ -12,10 +12,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { ReviewActionBar } from "@/app/courses/[courseId]/review/components/review-action-bar";
-import {
-  JudgeRail,
-  ValidationSummary,
-} from "@/app/courses/[courseId]/review/components/review-feedback";
+import { JudgeRail } from "@/app/courses/[courseId]/review/components/review-feedback";
 import {
   ReviewQuestionContent,
   ReviewQuestionSurface,
@@ -112,7 +109,6 @@ export function QuestionReview({
         onTestsEdit={form.setTestsEdit}
       />
       <JudgeRail detail={detail} />
-      <ValidationSummary detail={detail} />
 
       <div className="space-y-3 rounded-[1rem] border p-4">
         <div className="review-eyebrow">Regenerate with feedback</div>

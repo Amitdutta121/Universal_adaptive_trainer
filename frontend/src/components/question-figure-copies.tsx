@@ -3,13 +3,16 @@
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { QuestionBody } from "@/components/question-body";
+import { asStimulus } from "@/components/stimulus/stimulus-renderer";
 import { Button } from "@/components/ui/button";
 import { useRegenerateFigureCopy } from "@/lib/api/queries";
 import type { QuestionFigure as Figure, QuestionDetail } from "@/lib/api/types";
 
 /**
- * A computed-figure question's copies side by side, each with its own key, and the program
- * that drew them (ADR-080). Renders nothing for any other question.
+ * A programmatic question's K copies side by side (ADR-086), each with its own stimulus
+ * (table, diagram, chart, SVG, or none) and key, and the `generate(seed)` program that made
+ * them. Also shows a legacy computed-figure question's copies (ADR-080). Renders nothing for a
+ * question without copies.
  */
 export function QuestionFigureCopies({
   detail,
@@ -73,6 +76,7 @@ export function QuestionFigureCopies({
             </div>
             <QuestionBody
               prompt={copy.prompt}
+              stimulus={asStimulus(copy.content.stimulus)}
               figure={(copy.content.figure as Figure | undefined) ?? null}
               promptClassName="text-[13px]"
             />
@@ -91,7 +95,7 @@ export function QuestionFigureCopies({
       </div>
       {detail.figure_program ? (
         <details className="text-xs">
-          <summary className="cursor-pointer font-medium">Program that drew the copies</summary>
+          <summary className="cursor-pointer font-medium">Program that made the copies</summary>
           <pre className="mt-2 max-h-96 overflow-auto rounded-md bg-muted p-3">
             {detail.figure_program}
           </pre>

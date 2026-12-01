@@ -16,6 +16,7 @@
 import {
   BookOpen,
   ClipboardCheck,
+  ClipboardList,
   GraduationCap,
   Grid3x3,
   ListChecks,
@@ -127,6 +128,14 @@ export const NAV_SECTIONS: readonly NavSection[] = [
       "Every enrolled learner in one filterable table: score, answered count, and last activity.",
     icon: Table2,
   },
+  {
+    key: "quizzes",
+    label: "Quizzes",
+    path: "/quizzes",
+    summary:
+      "Static quizzes on the approved syllabus: fixed questions and feedback, on a student link of their own.",
+    icon: ClipboardList,
+  },
 ] as const;
 
 export const SECTIONS_BY_KEY: Record<string, NavSection> = Object.fromEntries(
@@ -137,4 +146,7 @@ export const SECTIONS_BY_KEY: Record<string, NavSection> = Object.fromEntries(
  * The student classroom: no account, its own light-only shell (`StudentChrome`), so
  * both the chrome and the theme provider branch on it.
  */
-export const isStudentPath = (pathname: string) => pathname.startsWith("/students/join");
+export const isStudentPath = (pathname: string) =>
+  pathname.startsWith("/students/join") ||
+  pathname.startsWith("/students/quiz") ||
+  pathname.startsWith("/students/study");

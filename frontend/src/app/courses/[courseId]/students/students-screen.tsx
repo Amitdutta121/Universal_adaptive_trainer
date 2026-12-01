@@ -28,6 +28,8 @@ import {
   useTaxonomyLinks,
 } from "@/lib/api/queries";
 import { SECTIONS_BY_KEY } from "@/lib/navigation";
+import { useCourseId } from "@/lib/use-course";
+import { StudyLinkCard } from "./study-link-card";
 
 function formatDate(value: string | null, withTime = false) {
   if (!value) return "Open";
@@ -39,6 +41,7 @@ function formatDate(value: string | null, withTime = false) {
 
 export function StudentsScreen() {
   const section = SECTIONS_BY_KEY.classrooms;
+  const courseId = useCourseId();
   const allQuestionSets = useQuestionSets();
   // Everything here is about the taxonomy chosen in the header: its own classroom link,
   // and the snapshots frozen from it. Any taxonomy can have a link; it need not be "live".
@@ -95,6 +98,7 @@ export function StudentsScreen() {
       />
 
       <div className="space-y-4">
+        <StudyLinkCard courseId={courseId} />
         {taxonomyId !== null ? (
           <Card className="border-border/70">
             <CardHeader className="gap-2">

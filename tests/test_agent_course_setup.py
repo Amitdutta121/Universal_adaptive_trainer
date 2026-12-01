@@ -20,36 +20,33 @@ from app.styles.library import get_library
 from tests.agent_support import PROFESSOR_ID, result_of, run
 from tests.test_tutorial_generator import QueuedClient
 
-#: A multiple-choice style the fake model writes. The slug is messy on purpose: the id is built.
+#: A multiple-choice blueprint style the fake model writes (ADR-086). The slug is messy on
+#: purpose: the id is built.
 DRAFT: dict[str, Any] = {
     "slug": "Unit Check",
     "name": "Spot the right unit",
     "summary": "Students pick the SI unit of a quantity.",
-    "question_type": "multiple_choice",
+    "blueprint_id": "text_mcq",
     "difficulty_range": ["easy"],
     "checked_by": "One correct option out of four",
     "applies_to": ["units"],
     "examples": [
         {
             "prompt": "What is the SI unit of force?",
-            "options": [
-                {"text": "newton", "correct": True},
-                {"text": "joule"},
-                {"text": "watt"},
-                {"text": "pascal"},
-            ],
-            "answer": "newton",
+            "answer_fields": {
+                "options": ["newton", "joule", "watt", "pascal"],
+                "correct_option_index": 0,
+            },
+            "explanation": "Force is measured in newtons.",
             "grounding": "Forces",
         },
         {
             "prompt": "What is the SI unit of energy?",
-            "options": [
-                {"text": "newton"},
-                {"text": "joule", "correct": True},
-                {"text": "watt"},
-                {"text": "pascal"},
-            ],
-            "answer": "joule",
+            "answer_fields": {
+                "options": ["newton", "joule", "watt", "pascal"],
+                "correct_option_index": 1,
+            },
+            "explanation": "Energy is measured in joules.",
             "grounding": "Energy",
         },
     ],
@@ -62,13 +59,18 @@ def db(client: TestClient) -> Iterator[None]:
     yield
 
 
-def _course(subject: str = "intro_python", types: list[str] | None = None) -> int:
+def _course(
+    subject: str = "intro_python",
+    types: list[str] | None = None,
+    blueprints: list[str] | None = None,
+) -> int:
     with get_session_factory()() as session:
         course = CourseRow(
             name="Course",
             subject=subject,
             owner_id=PROFESSOR_ID,
             question_types=types or [],
+            allowed_blueprints=blueprints,
         )
         session.add(course)
         session.commit()
@@ -208,7 +210,10 @@ def test_draft_style_writes_a_checked_style_for_a_course_without_a_library(db) -
     assert "quick unit checks" in model.calls[0]["prompt"]
     # The chat shows the draft as a card from these fields.
     assert drafted.style["name"] == "Spot the right unit"
+    assert drafted.style["blueprint_id"] == "text_mcq"
     assert len(drafted.style["examples"]) == 2
+    # The drafter picked from the course's blueprints, each with what it verifies.
+    assert "- text_mcq: Multiple choice." in model.calls[0]["prompt"]
     assert _style_rows() == 0
 
     saved = result_of(
@@ -223,9 +228,13 @@ def test_draft_style_writes_a_checked_style_for_a_course_without_a_library(db) -
 
 def test_a_draft_that_fails_the_style_checks_is_repaired_once(db) -> None:
     course_id = _course()
-    two_correct = {**DRAFT, "examples": [DRAFT["examples"][0], DRAFT["examples"][0]]}
+    # Two identical options: the blueprint's response checks refuse it.
+    two_correct = {**DRAFT}
     two_correct["examples"] = [
-        {**DRAFT["examples"][0], "options": [{"text": "a", "correct": True}] * 2},
+        {
+            **DRAFT["examples"][0],
+            "answer_fields": {"options": ["a", "a"], "correct_option_index": 0},
+        },
         DRAFT["examples"][1],
     ]
     model = QueuedClient(two_correct, DRAFT)
@@ -242,10 +251,13 @@ def test_a_draft_that_fails_the_style_checks_is_repaired_once(db) -> None:
     assert yaml.safe_load(drafted.yaml)["id"] == "py.unit_check"
     assert len(model.calls) == 2
     assert "cannot be used" in model.calls[1]["prompt"]
+    # The repair names the blueprint the model chose and its exact answer_fields schema.
+    assert "Blueprint text_mcq" in model.calls[1]["prompt"]
+    assert "`answer_fields` (JSON Schema)" in model.calls[1]["prompt"]
 
 
-def test_a_draft_of_a_type_the_course_does_not_use_is_reported(db) -> None:
-    course_id = _course("custom", ["true_false"])
+def test_a_draft_of_a_blueprint_the_course_does_not_use_is_reported(db) -> None:
+    course_id = _course("custom", ["true_false"], blueprints=["text_tf"])
     model = QueuedClient(DRAFT, DRAFT)
 
     drafted = result_of(
@@ -255,7 +267,9 @@ def test_a_draft_of_a_type_the_course_does_not_use_is_reported(db) -> None:
         "draft_style",
     )
 
-    assert any("multiple_choice is not one of" in problem for problem in drafted.problems)
+    assert any(
+        "text_mcq is not among the course's blueprints" in problem for problem in drafted.problems
+    )
 
 
 # -- Reading material --------------------------------------------------------------------------

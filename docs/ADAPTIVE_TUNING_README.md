@@ -9,10 +9,10 @@ These are the values now set in code:
 - `p_init = 0.10`
 - `p_learn = 0.03`
 - `p_guess = 0.30`
-- `p_slip = 0.05`
+- `p_slip = 0.15` (0.05 until ADR-095; the history below is about 0.05). Slip is by difficulty (easy 0.10, medium 0.15, hard 0.25; ADR-098); guess is by question format (true/false 0.5, multiple choice 1/options, written answers floored at 0.15/0.10/0.05; ADR-099)
 - `LOW_MASTERY_CEILING = 0.45`
 - `MEDIUM_MASTERY_CEILING = 0.85`
-- `TOPIC_ADVANCE_CEILING = 0.60`
+- `TOPIC_ADVANCE_CEILING = 0.95` (0.60 until ADR-094; the history below is about 0.60)
 - `WEAKNESS_LEARNING_RATE = 0.25`
 - `MIN_SUBTOPIC_WEAKNESS = 0.05`
 

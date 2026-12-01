@@ -63,6 +63,7 @@ const example = (prompt: string) => ({
   grounding: "Section 3.1",
   lines: [],
   options: [],
+  explanation: "",
 });
 
 const style = (
@@ -76,6 +77,7 @@ const style = (
   name,
   summary: `${name}: what the student does.`,
   question_type,
+  response_type: null,
   difficulty_range,
   checked_by: "Runs the code and compares the output",
   applies_to: [],
@@ -285,6 +287,34 @@ describe("QuestionSetupDialog", () => {
     expect(within(detail).queryByText("Not allowed in this course.")).toBeNull();
   });
 
+  it("saves a type's weight in the mix as a course setting, not with the setup", async () => {
+    mockReady();
+    const { user, dialog } = await openModal();
+    await pickType(user, dialog, "Code completion");
+    const detail = within(dialog).getByRole("region", { name: "Code completion" });
+    const slider = within(detail).getByRole("slider", {
+      name: "Weight of Code completion in the mix",
+    });
+    // Four allowed types are on, all at the middle: an even split.
+    expect(slider).toHaveAttribute("aria-valuenow", "3");
+    expect(within(detail).getByText("25%")).toBeInTheDocument();
+
+    slider.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(slider).toHaveAttribute("aria-valuenow", "4");
+    expect(within(detail).getByText("31%")).toBeInTheDocument();
+    expect(updateCourseMutate).toHaveBeenLastCalledWith(
+      { courseId: 7, body: { question_type_weights: { code_completion: 4 } } },
+      expect.anything(),
+    );
+    expect(saveMutate).not.toHaveBeenCalled();
+
+    // The mix is course-wide, so a subtopic does not offer it.
+    await pickSubtopic(user, dialog, "Loops");
+    await pickType(user, dialog, "Code completion");
+    expect(within(dialog).queryByRole("slider")).toBeNull();
+  });
+
   it("turns a type off for the course and every subtopic follows", async () => {
     mockReady();
     const { user, dialog } = await openModal();
@@ -390,6 +420,7 @@ describe("QuestionSetupDialog", () => {
       ],
       cell_targets: SUGGESTION.cell_targets,
       round_size: 10,
+      generate: true,
     });
 
     options.onSuccess({ setup_id: 5, round_id: 9 });

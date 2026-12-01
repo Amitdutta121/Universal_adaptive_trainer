@@ -221,7 +221,9 @@ export interface paths {
          * @description Create an empty course owned by the professor creating it.
          *
          *     The professor picks a subject and question types; the capabilities are worked out from the
-         *     types and stored with them (ADR-054).
+         *     types and stored with them (ADR-054). A new course enables every question blueprint this
+         *     install can offer (ADR-086), or the ``allowed_blueprints`` named; its styles are designed
+         *     on those.
          */
         post: operations["create_course_api_courses_post"];
         delete?: never;
@@ -658,6 +660,7 @@ export interface paths {
          * List Questions
          * @description The question bank, newest first, with counts by lifecycle status.
          *
+         *     ``blueprint_id`` (repeatable) keeps questions of those blueprints (ADR-086).
          *     ``status`` and ``topic_id`` (each repeatable: ``?status=a&status=b`` keeps
          *     either), ``curriculum_version_id``, ``chunk_id`` and ``run_id`` narrow the
          *     listing; without them nothing is hidden. The API does not filter by
@@ -1369,7 +1372,8 @@ export interface paths {
         put?: never;
         /**
          * Save Setup
-         * @description Save the approved setup and start round 1 in the background.
+         * @description Save the approved setup and, unless ``generate`` is false, start a round in the
+         *     background.
          */
         post: operations["save_setup_api_setup_post"];
         delete?: never;
@@ -1912,6 +1916,192 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/quizzes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Quizzes */
+        get: operations["list_quizzes_api_quizzes_get"];
+        put?: never;
+        /** Create Quiz */
+        post: operations["create_quiz_api_quizzes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quizzes/{quiz_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Quiz */
+        get: operations["get_quiz_api_quizzes__quiz_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Quiz */
+        delete: operations["delete_quiz_api_quizzes__quiz_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Quiz */
+        patch: operations["update_quiz_api_quizzes__quiz_id__patch"];
+        trace?: never;
+    };
+    "/api/quizzes/{quiz_id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Publish Quiz */
+        post: operations["publish_quiz_api_quizzes__quiz_id__publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quizzes/{quiz_id}/unpublish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Unpublish Quiz */
+        post: operations["unpublish_quiz_api_quizzes__quiz_id__unpublish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quizzes/{quiz_id}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Questions */
+        post: operations["add_questions_api_quizzes__quiz_id__questions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quizzes/{quiz_id}/questions/{quiz_question_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Question */
+        put: operations["update_question_api_quizzes__quiz_id__questions__quiz_question_id__put"];
+        post?: never;
+        /** Delete Question */
+        delete: operations["delete_question_api_quizzes__quiz_id__questions__quiz_question_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/courses/{course_id}/study/participants.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Participants
+         * @description One row per participant: code, arm, signup and step completion times. No identifiers.
+         */
+        get: operations["export_participants_api_courses__course_id__study_participants_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/courses/{course_id}/study/responses.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Responses
+         * @description Every pre-test, post-test and static-practice answer, retakes included.
+         */
+        get: operations["export_responses_api_courses__course_id__study_responses_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/courses/{course_id}/study/adaptive-practice.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Adaptive Practice
+         * @description Every question the adaptive arm's participants were served, with mastery before/after.
+         */
+        get: operations["export_adaptive_practice_api_courses__course_id__study_adaptive_practice_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/courses/{course_id}/study/tutorial-views.csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export Tutorial Views
+         * @description Every tutorial block the adaptive arm's participants were shown (adaptive feedback).
+         */
+        get: operations["export_tutorial_views_api_courses__course_id__study_tutorial_views_csv_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/question-sets/prod": {
         parameters: {
             query?: never;
@@ -1966,6 +2156,31 @@ export interface paths {
          * @description One frozen set, public so an anonymous join link can describe itself.
          */
         get: operations["get_question_set_api_question_sets__set_version_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/question-sets/{set_version_id}/syllabus": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Classroom Syllabus
+         * @description The classroom's topics, for Learn on one topic (ADR-085).
+         *
+         *     Public like the join lobby. With the learner's token, each topic carries their mastery.
+         *     Subtopics are not listed: within a topic the engine picks them by weakness. A topic is
+         *     available when the set can serve one of its subtopics, or when the classroom writes
+         *     questions live and the setup has a style approved for one.
+         */
+        get: operations["classroom_syllabus_api_question_sets__set_version_id__syllabus_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2257,6 +2472,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/attempts/{attempt_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Attempt Code
+         * @description Run the student's program for an open Python code question; nothing is scored.
+         */
+        post: operations["run_attempt_code_api_attempts__attempt_id__run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/attempts/{attempt_id}": {
         parameters: {
             query?: never;
@@ -2309,6 +2544,245 @@ export interface paths {
         put?: never;
         /** End Training Session */
         post: operations["end_training_session_api_training_sessions__training_session_id__end_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{course_id}/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Signup
+         * @description Create the participant's account, draw their practice arm, and log them in.
+         */
+        post: operations["signup_api_study__course_id__signup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{course_id}/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Login */
+        post: operations["login_api_study__course_id__login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{course_id}/password/forgot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Forgot Password
+         * @description Email a reset link if the address has an account here; 202 either way.
+         */
+        post: operations["forgot_password_api_study__course_id__password_forgot_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{course_id}/password/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Password
+         * @description Set a new password from an emailed link, end every other login, and log in here.
+         */
+        post: operations["reset_password_api_study__course_id__password_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{course_id}/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Logout */
+        post: operations["logout_api_study__course_id__logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{course_id}/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Me
+         * @description The logged-in participant; 401 ``study_login_required`` otherwise.
+         */
+        get: operations["me_api_study__course_id__me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{course_id}/steps/{step}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Set Step */
+        put: operations["set_step_api_study__course_id__steps__step__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{course_id}/learner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Learner
+         * @description The classroom learner the adaptive arm trains as, enrolled on first call.
+         */
+        post: operations["learner_api_study__course_id__learner_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/student-quizzes/courses/{course_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Student Quiz List */
+        get: operations["student_quiz_list_api_student_quizzes_courses__course_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/student-quizzes/{quiz_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Student Quiz */
+        get: operations["student_quiz_api_student_quizzes__quiz_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/student-quizzes/{quiz_id}/topics/{topic_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Student Topic */
+        get: operations["student_topic_api_student_quizzes__quiz_id__topics__topic_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/student-quizzes/{quiz_id}/questions/{quiz_question_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer Question
+         * @description Mark one answer. A study quiz's answer is also recorded for the participant (ADR-091).
+         */
+        post: operations["answer_question_api_student_quizzes__quiz_id__questions__quiz_question_id__answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/student-quizzes/{quiz_id}/questions/{quiz_question_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Question Code */
+        post: operations["run_question_code_api_student_quizzes__quiz_id__questions__quiz_question_id__run_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2466,6 +2940,11 @@ export interface components {
             /** Course Name */
             course_name: string | null;
         };
+        /** AddQuizQuestionsRequest */
+        AddQuizQuestionsRequest: {
+            /** Questions */
+            questions: components["schemas"]["QuizQuestionIn"][];
+        };
         /**
          * AgentThreadListResponse
          * @description The professor's chats in this course, most recently used first.
@@ -2570,6 +3049,8 @@ export interface components {
             groups: components["schemas"]["QuestionTypeGroupOut"][];
             /** Subjects */
             subjects: components["schemas"]["SubjectPresetOut"][];
+            /** Blueprint Groups */
+            blueprint_groups?: components["schemas"]["BlueprintGroupOut"][];
         };
         /**
          * AttemptOut
@@ -2604,6 +3085,10 @@ export interface components {
             created_at: string;
             /** Answered At */
             answered_at: string | null;
+            /** Mastery Before */
+            mastery_before?: number | null;
+            /** Mastery After */
+            mastery_after?: number | null;
         };
         /** BatchRunListResponse */
         BatchRunListResponse: {
@@ -2611,6 +3096,59 @@ export interface components {
             runs: components["schemas"]["JudgeBatchRunOut"][];
             /** Total */
             total: number;
+        };
+        /**
+         * BlueprintGroupOut
+         * @description A heading of the blueprint catalog, with its blueprints in catalog order.
+         */
+        BlueprintGroupOut: {
+            /**
+             * Id
+             * @enum {string}
+             */
+            id: "quick" | "code" | "maths" | "visual" | "programmatic";
+            /** Title */
+            title: string;
+            /** Hint */
+            hint: string;
+            /** Blueprints */
+            blueprints: components["schemas"]["BlueprintOut"][];
+        };
+        /**
+         * BlueprintOut
+         * @description One registered question blueprint (ADR-086): what the student reads and answers with.
+         */
+        BlueprintOut: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "quick" | "code" | "maths" | "visual" | "programmatic";
+            /**
+             * Stimulus
+             * @enum {string}
+             */
+            stimulus: "none" | "code" | "diagram" | "chart" | "table" | "svg";
+            /**
+             * Response
+             * @enum {string}
+             */
+            response: "multiple_choice" | "multiple_select" | "true_false" | "short_text" | "numeric" | "equation" | "ordering" | "code_editor";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "direct" | "programmatic";
+            /** When To Use */
+            when_to_use: string;
+            /** Verified By */
+            verified_by: string;
+            /** Offerable */
+            offerable: boolean;
         };
         /** Body_auth_cookie_login_api_auth_login_post */
         Body_auth_cookie_login_api_auth_login_post: {
@@ -2972,6 +3510,22 @@ export interface components {
             /** Y Title */
             y_title?: string | null;
         };
+        /** ChartStimulus */
+        ChartStimulus: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "chart";
+            chart: components["schemas"]["ChartSpec"];
+            /** Alt */
+            alt: string;
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
+        };
         /**
          * ChunkGenerationSpec
          * @description One chunk's instruction on the spec sheet (ADR-044).
@@ -3165,6 +3719,49 @@ export interface components {
             /** Answered */
             answered: number;
         };
+        /**
+         * ClassroomSyllabusOut
+         * @description A classroom's topics, for Learn on one topic (ADR-085).
+         */
+        ClassroomSyllabusOut: {
+            /** Set Version Id */
+            set_version_id: number;
+            /** Question Limit */
+            question_limit: number;
+            /** Topics */
+            topics: components["schemas"]["ClassroomTopicOut"][];
+        };
+        /**
+         * ClassroomTopicOut
+         * @description One topic a learner can Learn; subtopics stay internal to the engine (ADR-085).
+         */
+        ClassroomTopicOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Question Count */
+            question_count: number;
+            /** Available */
+            available: boolean;
+            /** Mastery */
+            mastery?: number | null;
+        };
+        /** CodeStimulus */
+        CodeStimulus: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "code";
+            /**
+             * Language
+             * @default python
+             */
+            language: string;
+            /** Source */
+            source: string;
+        };
         /** ComputedFigure */
         ComputedFigure: {
             /** Alt */
@@ -3233,12 +3830,6 @@ export interface components {
             judge_calls_per_question: number;
         };
         /**
-         * ContentKind
-         * @description What a subtopic's material is mostly about; the composer matches it to ``fits``.
-         * @enum {string}
-         */
-        ContentKind: "code" | "concept" | "process" | "misconception";
-        /**
          * CountsResponse
          * @description Dashboard counts, one per section.
          */
@@ -3266,6 +3857,8 @@ export interface components {
             subject?: string | null;
             /** Question Types */
             question_types?: string[] | null;
+            /** Allowed Blueprints */
+            allowed_blueprints?: string[] | null;
         };
         /** CourseListResponse */
         CourseListResponse: {
@@ -3314,6 +3907,12 @@ export interface components {
              * @default true
              */
             figures_enabled: boolean;
+            /** Allowed Blueprints */
+            allowed_blueprints?: string[] | null;
+            /** Question Type Weights */
+            question_type_weights?: {
+                [key: string]: number;
+            };
         };
         /**
          * CourseProgressOut
@@ -3358,6 +3957,10 @@ export interface components {
             subject?: string | null;
             /** Figures Enabled */
             figures_enabled?: boolean | null;
+            /** Question Type Weights */
+            question_type_weights?: {
+                [key: string]: number;
+            } | null;
         };
         /** CoursesOverviewResponse */
         CoursesOverviewResponse: {
@@ -3475,6 +4078,17 @@ export interface components {
             label: string;
             /** Notes */
             notes?: string | null;
+        };
+        /** CreateQuizRequest */
+        CreateQuizRequest: {
+            /** Curriculum Version Id */
+            curriculum_version_id: number;
+            /** Title */
+            title: string;
+            /** Description */
+            description?: string | null;
+            /** Questions */
+            questions?: components["schemas"]["QuizQuestionIn"][];
         };
         /** CreateStudentRequest */
         CreateStudentRequest: {
@@ -3720,6 +4334,23 @@ export interface components {
             /** Source */
             source: string;
         };
+        /** DiagramStimulus */
+        DiagramStimulus: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "diagram";
+            /** Source */
+            source: string;
+            /** Alt */
+            alt: string;
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
+        };
         /**
          * Difficulty
          * @description Question difficulty. Selected from student topic mastery.
@@ -3921,6 +4552,17 @@ export interface components {
             solution?: string | null;
             /** Test Cases */
             test_cases?: components["schemas"]["ExampleTestCase"][];
+            /** Answer Fields */
+            answer_fields?: {
+                [key: string]: unknown;
+            };
+            /** Stimulus */
+            stimulus?: (components["schemas"]["CodeStimulus"] | components["schemas"]["DiagramStimulus"] | components["schemas"]["ChartStimulus"] | components["schemas"]["TableStimulus"] | components["schemas"]["SvgStimulus"]) | null;
+            /**
+             * Explanation
+             * @default
+             */
+            explanation: string;
             /**
              * Grounding
              * @default
@@ -4960,7 +5602,7 @@ export interface components {
             judge_model?: string | null;
             /**
              * Rubric Version
-             * @default question-metrics@2
+             * @default question-metrics@3
              */
             rubric_version: string;
             /**
@@ -5255,6 +5897,8 @@ export interface components {
             topic_id?: number[] | null;
             /** Run Id */
             run_id?: string | null;
+            /** Blueprint Id */
+            blueprint_id?: string[] | null;
         };
         /** QuestionSetListResponse */
         QuestionSetListResponse: {
@@ -5341,7 +5985,9 @@ export interface components {
             name: string;
             /** Summary */
             summary: string;
-            question_type: components["schemas"]["QuestionType"];
+            /** Blueprint Id */
+            blueprint_id?: string | null;
+            question_type?: components["schemas"]["QuestionType"] | null;
             /** Difficulty Range */
             difficulty_range: components["schemas"]["Difficulty"][];
             /** Checked By */
@@ -5359,6 +6005,12 @@ export interface components {
                 components["schemas"]["ExampleQuestion"],
                 components["schemas"]["ExampleQuestion"]
             ];
+            /**
+             * Response Type
+             * @description How a question of this style is answered, so a style card picks the response's
+             *     review for its examples' answer keys. Output only: never written to a style file.
+             */
+            readonly response_type: ("multiple_choice" | "multiple_select" | "true_false" | "short_text" | "numeric" | "equation" | "ordering" | "code_editor") | null;
         };
         /**
          * QuestionSummary
@@ -5371,6 +6023,10 @@ export interface components {
             prompt: string;
             kind: components["schemas"]["QuestionKind"];
             question_type: components["schemas"]["QuestionType"] | null;
+            /** Blueprint Id */
+            blueprint_id?: string | null;
+            /** Response Type */
+            response_type?: ("multiple_choice" | "multiple_select" | "true_false" | "short_text" | "numeric" | "equation" | "ordering" | "code_editor") | null;
             difficulty: components["schemas"]["Difficulty"];
             status: components["schemas"]["QuestionStatus"];
             /** Curriculum Version Id */
@@ -5493,6 +6149,203 @@ export interface components {
             by_type: components["schemas"]["TypeVisibilityCount"][];
             /** By Cell */
             by_cell: components["schemas"]["CellVisibilityCount"][];
+        };
+        /**
+         * QuizAnswerOut
+         * @description The mark, by the type's own grader, and everything needed to review the answer.
+         */
+        QuizAnswerOut: {
+            /** Score */
+            score: number;
+            /** Correct */
+            correct: boolean;
+            /** Passed Tests */
+            passed_tests?: number | null;
+            /** Total Tests */
+            total_tests?: number | null;
+            /** Detail */
+            detail?: string | null;
+            /** Explanation */
+            explanation: string;
+            /** Content */
+            content: {
+                [key: string]: unknown;
+            };
+            /**
+             * Already Answered
+             * @default false
+             */
+            already_answered: boolean;
+            /** Recorded Answer */
+            recorded_answer?: string | null;
+        };
+        /**
+         * QuizAnswerRequest
+         * @description The student's answer in the form the adaptive classroom submits it for the type.
+         */
+        QuizAnswerRequest: {
+            /** Answer */
+            answer: string;
+            /** Study Phase */
+            study_phase?: ("pretest" | "posttest" | "practice") | null;
+            /** Seconds On Question */
+            seconds_on_question?: number | null;
+        };
+        /**
+         * QuizDetailOut
+         * @description The quiz with its syllabus tree and every question, answer key included (professor).
+         */
+        QuizDetailOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "published";
+            /** Curriculum Version Id */
+            curriculum_version_id: number;
+            /** Curriculum Label */
+            curriculum_label: string;
+            /** Question Count */
+            question_count: number;
+            /** Subtopic Count */
+            subtopic_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Published At */
+            published_at: string | null;
+            /** Topics */
+            topics: components["schemas"]["QuizTopicOut"][];
+            /** Questions */
+            questions: components["schemas"]["QuizQuestionOut"][];
+        };
+        /** QuizListOut */
+        QuizListOut: {
+            /** Quizzes */
+            quizzes: components["schemas"]["QuizSummaryOut"][];
+        };
+        /**
+         * QuizQuestionIn
+         * @description One question under one subtopic of the quiz's syllabus: of a registered ``direct``
+         *     blueprint (ADR-086) or of a built legacy question type. Exactly one of the two is named.
+         *
+         *     ``content`` is that blueprint's (or type's) draft without the taxonomy claim: the same
+         *     fields a bank question of it stores (``prompt``, ``explanation``, the ``stimulus`` when the
+         *     blueprint has one, and the response's answer fields, e.g. ``options`` +
+         *     ``correct_option_index``). A blueprint question is validated against the blueprint's
+         *     composed draft model and its deterministic stages 2-4 (stimulus, response + gradable,
+         *     cross-checks) when saved; a legacy one against its type's schema and authoring checks.
+         */
+        QuizQuestionIn: {
+            /** Subtopic Id */
+            subtopic_id: number;
+            question_type?: components["schemas"]["QuestionType"] | null;
+            /** Blueprint Id */
+            blueprint_id?: string | null;
+            /** Content */
+            content: {
+                [key: string]: unknown;
+            };
+            difficulty?: components["schemas"]["Difficulty"] | null;
+        };
+        /**
+         * QuizQuestionOut
+         * @description A question as the professor edits it: its type and full content, answer key included.
+         */
+        QuizQuestionOut: {
+            /** Id */
+            id: number;
+            /** Subtopic Id */
+            subtopic_id: number;
+            /** Position */
+            position: number;
+            question_type: components["schemas"]["QuestionType"];
+            /** Blueprint Id */
+            blueprint_id?: string | null;
+            /** Prompt */
+            prompt: string;
+            /** Content */
+            content: {
+                [key: string]: unknown;
+            };
+            /** Explanation */
+            explanation: string;
+            difficulty?: components["schemas"]["Difficulty"] | null;
+        };
+        /** QuizSubtopicOut */
+        QuizSubtopicOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+            /** Question Count */
+            question_count: number;
+            /** Difficulty Counts */
+            difficulty_counts?: {
+                [key: string]: number;
+            };
+        };
+        /** QuizSummaryOut */
+        QuizSummaryOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "published";
+            /** Curriculum Version Id */
+            curriculum_version_id: number;
+            /** Curriculum Label */
+            curriculum_label: string;
+            /** Question Count */
+            question_count: number;
+            /** Subtopic Count */
+            subtopic_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Published At */
+            published_at: string | null;
+        };
+        /** QuizTopicOut */
+        QuizTopicOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string | null;
+            /** Question Count */
+            question_count: number;
+            /** Subtopics */
+            subtopics: components["schemas"]["QuizSubtopicOut"][];
         };
         /** ReasonCount */
         ReasonCount: {
@@ -5803,6 +6656,32 @@ export interface components {
              */
             route: "openrouter" | "azure" | "openai" | "anthropic" | "xai" | "deepseek" | "custom";
         };
+        /** RunCodeOut */
+        RunCodeOut: {
+            /** Stdout */
+            stdout: string;
+            /** Stderr */
+            stderr: string;
+            /** Exit Code */
+            exit_code: number | null;
+            /** Timed Out */
+            timed_out: boolean;
+            /**
+             * Truncated
+             * @default false
+             */
+            truncated: boolean;
+        };
+        /** RunCodeRequest */
+        RunCodeRequest: {
+            /** Code */
+            code: string;
+            /**
+             * Stdin
+             * @default
+             */
+            stdin: string;
+        };
         /**
          * SaveSetupRequest
          * @description ``POST /api/setup``: the professor's approved setup.
@@ -5822,16 +6701,21 @@ export interface components {
              * @default 10
              */
             round_size: number;
+            /**
+             * Generate
+             * @default true
+             */
+            generate: boolean;
         };
         /**
          * SaveSetupResponse
-         * @description The saved setup and the first round it started.
+         * @description The saved setup and the round it started, if any.
          */
         SaveSetupResponse: {
             /** Setup Id */
             setup_id: number;
             /** Round Id */
-            round_id: number;
+            round_id?: number | null;
         };
         /**
          * ServedQuestionOut
@@ -5839,9 +6723,10 @@ export interface components {
          *
          *     Every presentable field is listed explicitly. The stored ``content`` is never
          *     published as-is, because it holds the answer -- ``correct_option_index``,
-         *     ``correct_answer``, ``expected_output``, ``correct_order`` and
-         *     ``reference_solution`` all live there. A whitelist per type is the only shape
-         *     where adding a question format cannot leak its answer by default.
+         *     ``correct_answer``, ``expected``, ``correct_order``, ``reference_solution`` and the
+         *     rest all live there. The fields come from one whitelist
+         *     (:func:`app.assessment.serving.student_payload`), shared with static quizzes, so adding a
+         *     blueprint or a response cannot leak its answer by default.
          */
         ServedQuestionOut: {
             /** Training Session Id */
@@ -5868,14 +6753,34 @@ export interface components {
             /** Question Id */
             question_id: number;
             question_type: components["schemas"]["QuestionType"] | null;
+            /** Blueprint Id */
+            blueprint_id?: string | null;
+            /** Response Type */
+            response_type?: ("multiple_choice" | "multiple_select" | "true_false" | "short_text" | "numeric" | "equation" | "ordering" | "code_editor") | null;
             /** Prompt */
             prompt: string;
+            /** Stimulus */
+            stimulus?: (components["schemas"]["CodeStimulus"] | components["schemas"]["DiagramStimulus"] | components["schemas"]["ChartStimulus"] | components["schemas"]["TableStimulus"] | components["schemas"]["SvgStimulus"]) | null;
             /** Options */
             options?: string[] | null;
+            /**
+             * Multi Select
+             * @default false
+             */
+            multi_select: boolean;
             /** Code */
             code?: string | null;
             /** Blocks */
             blocks?: components["schemas"]["ParsonsBlockOut"][] | null;
+            /**
+             * Allow Indent
+             * @default true
+             */
+            allow_indent: boolean;
+            /** Starter Code */
+            starter_code?: string | null;
+            /** Code Language */
+            code_language?: string | null;
             /** Answer Hint */
             answer_hint?: string | null;
             /** Figure */
@@ -5984,6 +6889,8 @@ export interface components {
             student_id: number;
             /** Set Version Id */
             set_version_id: number;
+            /** Focus Topic Id */
+            focus_topic_id?: number | null;
         };
         /**
          * StudentIdentityOut
@@ -6074,6 +6981,100 @@ export interface components {
             /** Sessions */
             sessions: components["schemas"]["TrainingSessionOut"][];
         };
+        /** StudentQuizCardOut */
+        StudentQuizCardOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string | null;
+            /** Question Count */
+            question_count: number;
+            /** Topic Count */
+            topic_count: number;
+        };
+        /** StudentQuizListOut */
+        StudentQuizListOut: {
+            /** Course Name */
+            course_name: string;
+            /** Quizzes */
+            quizzes: components["schemas"]["StudentQuizCardOut"][];
+        };
+        /** StudentQuizOut */
+        StudentQuizOut: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string | null;
+            /** Course Id */
+            course_id: number;
+            /** Course Name */
+            course_name: string;
+            /** Question Count */
+            question_count: number;
+            /** Topics */
+            topics: components["schemas"]["QuizTopicOut"][];
+            /**
+             * Levelled
+             * @default false
+             */
+            levelled: boolean;
+        };
+        /**
+         * StudentQuizQuestionOut
+         * @description What a student sees before answering: the shared student whitelist
+         *     (:func:`app.assessment.serving.student_payload`), the same fields the adaptive classroom
+         *     serves. No answer field, ever.
+         */
+        StudentQuizQuestionOut: {
+            /** Id */
+            id: number;
+            question_type: components["schemas"]["QuestionType"];
+            /** Blueprint Id */
+            blueprint_id?: string | null;
+            /** Response Type */
+            response_type?: ("multiple_choice" | "multiple_select" | "true_false" | "short_text" | "numeric" | "equation" | "ordering" | "code_editor") | null;
+            /** Prompt */
+            prompt: string;
+            /** Stimulus */
+            stimulus?: (components["schemas"]["CodeStimulus"] | components["schemas"]["DiagramStimulus"] | components["schemas"]["ChartStimulus"] | components["schemas"]["TableStimulus"] | components["schemas"]["SvgStimulus"]) | null;
+            /** Options */
+            options?: string[] | null;
+            /**
+             * Multi Select
+             * @default false
+             */
+            multi_select: boolean;
+            /** Code */
+            code?: string | null;
+            /** Blocks */
+            blocks?: {
+                [key: string]: unknown;
+            }[] | null;
+            /**
+             * Allow Indent
+             * @default true
+             */
+            allow_indent: boolean;
+            /** Starter Code */
+            starter_code?: string | null;
+            /** Code Language */
+            code_language?: string | null;
+            /** Answer Hint */
+            answer_hint?: string | null;
+            /** Figure */
+            figure?: {
+                [key: string]: unknown;
+            } | null;
+            /** Takes Unit */
+            takes_unit?: boolean | null;
+            difficulty?: components["schemas"]["Difficulty"] | null;
+            /** Subtopic Id */
+            subtopic_id?: number | null;
+        };
         /**
          * StudentResumeOut
          * @description Who a resume token belongs to, and the run to drop them back into if any.
@@ -6115,6 +7116,26 @@ export interface components {
             score_series?: number[];
         };
         /**
+         * StudentTopicQuizOut
+         * @description A topic's questions for Learn, every subtopic's together, without the answer key.
+         */
+        StudentTopicQuizOut: {
+            /** Quiz Id */
+            quiz_id: number;
+            /** Quiz Title */
+            quiz_title: string;
+            /** Topic Id */
+            topic_id: number;
+            /** Topic Name */
+            topic_name: string;
+            /** Questions */
+            questions: components["schemas"]["StudentQuizQuestionOut"][];
+            /** Slots */
+            slots?: {
+                [key: string]: number;
+            }[];
+        };
+        /**
          * StudentTutorialBlockOut
          * @description A tutorial block as a student sees it: what to draw, nothing about how it was made.
          */
@@ -6129,6 +7150,70 @@ export interface components {
             payload: {
                 [key: string]: unknown;
             };
+        };
+        /** StudyForgotPasswordRequest */
+        StudyForgotPasswordRequest: {
+            /** Email */
+            email: string;
+        };
+        /** StudyLearnerOut */
+        StudyLearnerOut: {
+            /** Student Id */
+            student_id: number;
+            /** Resume Token */
+            resume_token: string;
+        };
+        /** StudyLoginRequest */
+        StudyLoginRequest: {
+            /** Login */
+            login: string;
+            /** Password */
+            password: string;
+        };
+        /** StudyParticipantOut */
+        StudyParticipantOut: {
+            /** Code */
+            code: string;
+            /** Username */
+            username: string;
+            /** Email */
+            email: string;
+            /**
+             * Arm
+             * @enum {string}
+             */
+            arm: "adaptive" | "static";
+            /** Steps */
+            steps: {
+                [key: string]: boolean;
+            };
+        };
+        /** StudyResetPasswordRequest */
+        StudyResetPasswordRequest: {
+            /** Token */
+            token: string;
+            /** Password */
+            password: string;
+        };
+        /** StudySignupRequest */
+        StudySignupRequest: {
+            /** Username */
+            username: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** Password */
+            password: string;
+        };
+        /** StudyStepRequest */
+        StudyStepRequest: {
+            /**
+             * Done
+             * @default true
+             */
+            done: boolean;
         };
         /**
          * StyleListResponse
@@ -6367,6 +7452,42 @@ export interface components {
             /** Curriculum Version Id */
             curriculum_version_id: number;
         };
+        /** SvgStimulus */
+        SvgStimulus: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "svg";
+            /** File */
+            file: string;
+            /** Alt */
+            alt: string;
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
+        };
+        /** TableStimulus */
+        TableStimulus: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "table";
+            /** Columns */
+            columns: string[];
+            /** Rows */
+            rows: string[][];
+            /** Alt */
+            alt: string;
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
+        };
         /**
          * TaxonomyDocumentGuide
          * @description Everything a professor needs to obtain a valid taxonomy document.
@@ -6556,6 +7677,12 @@ export interface components {
             served_count: number;
             /** Answered Count */
             answered_count: number;
+            /** Focus Topic Id */
+            focus_topic_id?: number | null;
+            /** Focus Topic Name */
+            focus_topic_name?: string | null;
+            /** Question Limit */
+            question_limit?: number | null;
         };
         /**
          * TreeSubtopic
@@ -6737,8 +7864,6 @@ export interface components {
              * @default
              */
             prompt: string;
-            /** Fits */
-            fits: components["schemas"]["ContentKind"][];
             /** Guidance Levels */
             guidance_levels: components["schemas"]["GuidanceLevel"][];
             /** Inputs */
@@ -6879,6 +8004,13 @@ export interface components {
             pattern?: string | null;
             /** Enabled */
             enabled?: boolean | null;
+        };
+        /** UpdateQuizRequest */
+        UpdateQuizRequest: {
+            /** Title */
+            title?: string | null;
+            /** Description */
+            description?: string | null;
         };
         /**
          * UserCreate
@@ -8268,6 +9400,7 @@ export interface operations {
                 topic_id?: number[] | null;
                 chunk_id?: string | null;
                 run_id?: string | null;
+                blueprint_id?: string[] | null;
             };
             header?: {
                 "X-Course-Id"?: number | null;
@@ -10620,6 +11753,464 @@ export interface operations {
             };
         };
     };
+    list_quizzes_api_quizzes_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Course-Id"?: number | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_quiz_api_quizzes_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Course-Id"?: number | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateQuizRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_quiz_api_quizzes__quiz_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Course-Id"?: number | null;
+            };
+            path: {
+                quiz_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_quiz_api_quizzes__quiz_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Course-Id"?: number | null;
+            };
+            path: {
+                quiz_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_quiz_api_quizzes__quiz_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Course-Id"?: number | null;
+            };
+            path: {
+                quiz_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateQuizRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    publish_quiz_api_quizzes__quiz_id__publish_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Course-Id"?: number | null;
+            };
+            path: {
+                quiz_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unpublish_quiz_api_quizzes__quiz_id__unpublish_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Course-Id"?: number | null;
+            };
+            path: {
+                quiz_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_questions_api_quizzes__quiz_id__questions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Course-Id"?: number | null;
+            };
+            path: {
+                quiz_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddQuizQuestionsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_question_api_quizzes__quiz_id__questions__quiz_question_id__put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Course-Id"?: number | null;
+            };
+            path: {
+                quiz_id: number;
+                quiz_question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuizQuestionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_question_api_quizzes__quiz_id__questions__quiz_question_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Course-Id"?: number | null;
+            };
+            path: {
+                quiz_id: number;
+                quiz_question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizDetailOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_participants_api_courses__course_id__study_participants_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_responses_api_courses__course_id__study_responses_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_adaptive_practice_api_courses__course_id__study_adaptive_practice_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_tutorial_views_api_courses__course_id__study_tutorial_views_csv_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_prod_classroom_api_question_sets_prod_get: {
         parameters: {
             query?: never;
@@ -10689,6 +12280,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["QuestionSetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    classroom_syllabus_api_question_sets__set_version_id__syllabus_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Student-Token"?: string | null;
+            };
+            path: {
+                set_version_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClassroomSyllabusOut"];
                 };
             };
             /** @description Validation Error */
@@ -11145,6 +12769,43 @@ export interface operations {
             };
         };
     };
+    run_attempt_code_api_attempts__attempt_id__run_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Student-Token"?: string | null;
+            };
+            path: {
+                attempt_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunCodeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_attempt_api_attempts__attempt_id__get: {
         parameters: {
             query?: never;
@@ -11231,6 +12892,449 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TrainingSessionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    signup_api_study__course_id__signup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudySignupRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyParticipantOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    login_api_study__course_id__login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyParticipantOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    forgot_password_api_study__course_id__password_forgot_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyForgotPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_password_api_study__course_id__password_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyParticipantOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    logout_api_study__course_id__logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: number;
+            };
+            cookie?: {
+                atstudy?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    me_api_study__course_id__me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: number;
+            };
+            cookie?: {
+                atstudy?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyParticipantOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_step_api_study__course_id__steps__step__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: number;
+                step: "consent" | "demographics" | "pretest" | "practice" | "posttest" | "survey";
+            };
+            cookie?: {
+                atstudy?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyStepRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyParticipantOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    learner_api_study__course_id__learner_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: number;
+            };
+            cookie?: {
+                atstudy?: string | null;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyLearnerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    student_quiz_list_api_student_quizzes_courses__course_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentQuizListOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    student_quiz_api_student_quizzes__quiz_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quiz_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentQuizOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    student_topic_api_student_quizzes__quiz_id__topics__topic_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quiz_id: number;
+                topic_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentTopicQuizOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    answer_question_api_student_quizzes__quiz_id__questions__quiz_question_id__answer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quiz_id: number;
+                quiz_question_id: number;
+            };
+            cookie?: {
+                atstudy?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuizAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizAnswerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_question_code_api_student_quizzes__quiz_id__questions__quiz_question_id__run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                quiz_id: number;
+                quiz_question_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunCodeOut"];
                 };
             };
             /** @description Validation Error */

@@ -3,7 +3,7 @@
  * on the Questions page and the design prototype under `app/experiments/question-setup`.
  */
 
-import type { Difficulty, QuestionFigure } from "@/lib/api/types";
+import type { Difficulty, QuestionFigure, Stimulus } from "@/lib/api/types";
 
 export type { Difficulty };
 
@@ -23,6 +23,12 @@ export const DIFFICULTY_LABEL: Record<Difficulty, string> = {
  */
 export interface ExampleQuestion {
   prompt: string;
+  /** Blueprint styles (ADR-086): what the student reads beside the prompt. */
+  stimulus?: Stimulus | null;
+  /** Blueprint styles: the response's answer fields (options and key, value, order...). */
+  answer_fields?: Record<string, unknown>;
+  /** Blueprint styles: why the answer is right. */
+  explanation?: string;
   /** The figure the student reads with the prompt (ADR-080). */
   figure?: QuestionFigure | null;
   /** A code listing shown under the prompt. */

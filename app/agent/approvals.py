@@ -43,6 +43,8 @@ APPROVAL_REQUIRED = frozenset(
         "run_generation",
         "save_recipe",
         "decide_recipe",
+        # create_quiz / add_quiz_questions save drafts students never see; publishing is gated.
+        "publish_quiz",
     }
 )
 

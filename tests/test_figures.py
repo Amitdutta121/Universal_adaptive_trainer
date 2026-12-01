@@ -397,3 +397,7 @@ def test_flowchart_labels_with_parentheses_are_quoted_so_they_parse() -> None:
     )
     # Other diagram types are left as written.
     assert quote_mermaid_labels("mindmap\n  root[f(x)]") == "mindmap\n  root[f(x)]"
+    # Mermaid refuses a space between the bracket and a quoted label.
+    assert quote_mermaid_labels('flowchart TD\n  C{ "x < 10?" } --> S[ "print(s)" ]') == (
+        'flowchart TD\n  C{"x < 10?"} --> S["print(s)"]'
+    )

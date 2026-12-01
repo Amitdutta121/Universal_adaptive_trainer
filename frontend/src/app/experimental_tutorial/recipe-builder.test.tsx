@@ -28,7 +28,6 @@ const PARSED = {
   summary: "An everyday analogy, then where it breaks.",
   renderer: "markdown",
   prompt: "Write an analogy.",
-  fits: ["concept"],
   guidance_levels: ["cue", "worked"],
   inputs: ["subtopic", "chunks"],
   tool: null,

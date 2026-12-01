@@ -41,7 +41,8 @@ def test_the_figure_package_names_no_subject_or_preset() -> None:
 
 
 def test_the_figure_package_imports_nothing_layer_specific() -> None:
-    allowed = re.compile(r"^(app\.figures|app\.config|app\.domain)(\.|$)")
+    # ADR-086 moved the chart/Mermaid/SVG code to app.stimuli; app.figures re-exports it.
+    allowed = re.compile(r"^(app\.figures|app\.config|app\.domain|app\.stimuli)(\.|$)")
     for path in FIGURES.rglob("*.py"):
         for line in path.read_text(encoding="utf-8").splitlines():
             match = re.match(r"\s*(?:from|import)\s+(app\.[\w.]+)", line)

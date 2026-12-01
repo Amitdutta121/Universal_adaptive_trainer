@@ -177,6 +177,10 @@ class Settings(BaseSettings):
     #: Models that answer each round multiple-choice / true-false question without its key
     #: (app/generation/solve.py). Any disagreement is retried, then flagged. Empty turns it
     #: off: ``BLIND_SOLVE_MODELS=`` in a ``.env`` file.
+    #: Question types switched off product-wide (ADR-087): never offered, generated or served,
+    #: though their stored questions stay. ``coding`` is writing a program from a blank editor.
+    #: ``RETIRED_QUESTION_TYPES=`` in a ``.env`` file turns every type back on.
+    retired_question_types: Annotated[list[str], NoDecode] = ["coding"]
     blind_solve_models: Annotated[list[str], NoDecode] = [
         "anthropic/claude-haiku-4.5",
         "deepseek/deepseek-chat",
@@ -323,6 +327,21 @@ class Settings(BaseSettings):
             unknown = [item for item in value if str(item) not in known]
             if unknown:
                 raise ValueError(f"unknown judge metric(s): {', '.join(map(str, unknown))}")
+        return value
+
+    @field_validator("retired_question_types", mode="before")
+    @classmethod
+    def _split_retired_types(cls, value: object) -> object:
+        """Accept ``RETIRED_QUESTION_TYPES=coding,debugging``; reject unknown type ids."""
+        from app.domain.enums import QuestionType
+
+        if isinstance(value, str):
+            value = [item.strip().lower() for item in value.split(",") if item.strip()]
+        if isinstance(value, list):
+            known = {question_type.value for question_type in QuestionType}
+            unknown = [item for item in value if str(item) not in known]
+            if unknown:
+                raise ValueError(f"unknown question type(s): {', '.join(map(str, unknown))}")
         return value
 
     @field_validator("blind_solve_models", mode="before")

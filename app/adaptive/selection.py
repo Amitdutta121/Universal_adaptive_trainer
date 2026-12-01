@@ -23,6 +23,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 from app.domain.enums import Difficulty
+from app.domain.mastery import INITIAL_SUBTOPIC_WEAKNESS, difficulty_for_mastery
 
 
 def choose_subtopic(weights: Mapping[int, float], rng: random.Random) -> int:
@@ -106,6 +107,24 @@ _FALLBACK_ORDER: dict[Difficulty, tuple[Difficulty, ...]] = {
 }
 
 
+_ONE_EASIER: dict[Difficulty, Difficulty] = {
+    Difficulty.EASY: Difficulty.EASY,
+    Difficulty.MEDIUM: Difficulty.EASY,
+    Difficulty.HARD: Difficulty.MEDIUM,
+}
+
+
+def difficulty_for(mastery: float, weakness: float) -> Difficulty:
+    """The difficulty to request for one subtopic (ADR-097).
+
+    The topic's BKT mastery sets the level; a subtopic the student has missed (weakness above
+    where every subtopic starts) is served one level easier. Weakness never raises the level,
+    so a topic still ends on a hard question (ADR-094).
+    """
+    level = difficulty_for_mastery(mastery)
+    return _ONE_EASIER[level] if weakness > INITIAL_SUBTOPIC_WEAKNESS else level
+
+
 def difficulty_fallback_order(preferred: Difficulty) -> tuple[Difficulty, ...]:
     """Difficulties to try for one subtopic, the mastery-derived one first."""
     return _FALLBACK_ORDER[preferred]
@@ -115,5 +134,6 @@ __all__ = [
     "Candidate",
     "choose_subtopic",
     "difficulty_fallback_order",
+    "difficulty_for",
     "rank_candidates",
 ]

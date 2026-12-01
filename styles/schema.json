@@ -139,6 +139,63 @@
       "title": "ChartSpec",
       "type": "object"
     },
+    "ChartStimulus": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "chart",
+          "default": "chart",
+          "title": "Kind",
+          "type": "string"
+        },
+        "chart": {
+          "$ref": "#/$defs/ChartSpec"
+        },
+        "alt": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Alt",
+          "type": "string"
+        },
+        "caption": {
+          "default": "",
+          "title": "Caption",
+          "type": "string"
+        }
+      },
+      "required": [
+        "chart",
+        "alt"
+      ],
+      "title": "ChartStimulus",
+      "type": "object"
+    },
+    "CodeStimulus": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "code",
+          "default": "code",
+          "title": "Kind",
+          "type": "string"
+        },
+        "language": {
+          "default": "python",
+          "title": "Language",
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "CodeStimulus",
+      "type": "object"
+    },
     "ComputedFigure": {
       "additionalProperties": false,
       "properties": {
@@ -203,6 +260,39 @@
         "source"
       ],
       "title": "DiagramFigure",
+      "type": "object"
+    },
+    "DiagramStimulus": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "diagram",
+          "default": "diagram",
+          "title": "Kind",
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "alt": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Alt",
+          "type": "string"
+        },
+        "caption": {
+          "default": "",
+          "title": "Caption",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "alt"
+      ],
+      "title": "DiagramStimulus",
       "type": "object"
     },
     "Difficulty": {
@@ -310,6 +400,54 @@
           "title": "Test Cases",
           "type": "array"
         },
+        "answer_fields": {
+          "additionalProperties": true,
+          "title": "Answer Fields",
+          "type": "object"
+        },
+        "stimulus": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "chart": "#/$defs/ChartStimulus",
+                  "code": "#/$defs/CodeStimulus",
+                  "diagram": "#/$defs/DiagramStimulus",
+                  "svg": "#/$defs/SvgStimulus",
+                  "table": "#/$defs/TableStimulus"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/CodeStimulus"
+                },
+                {
+                  "$ref": "#/$defs/DiagramStimulus"
+                },
+                {
+                  "$ref": "#/$defs/ChartStimulus"
+                },
+                {
+                  "$ref": "#/$defs/TableStimulus"
+                },
+                {
+                  "$ref": "#/$defs/SvgStimulus"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stimulus"
+        },
+        "explanation": {
+          "default": "",
+          "title": "Explanation",
+          "type": "string"
+        },
         "grounding": {
           "default": "",
           "title": "Grounding",
@@ -404,6 +542,87 @@
       "title": "QuestionType",
       "type": "string"
     },
+    "SvgStimulus": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "svg",
+          "default": "svg",
+          "title": "Kind",
+          "type": "string"
+        },
+        "file": {
+          "minLength": 1,
+          "title": "File",
+          "type": "string"
+        },
+        "alt": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Alt",
+          "type": "string"
+        },
+        "caption": {
+          "default": "",
+          "title": "Caption",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "alt"
+      ],
+      "title": "SvgStimulus",
+      "type": "object"
+    },
+    "TableStimulus": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "table",
+          "default": "table",
+          "title": "Kind",
+          "type": "string"
+        },
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "rows": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "minItems": 1,
+          "title": "Rows",
+          "type": "array"
+        },
+        "alt": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Alt",
+          "type": "string"
+        },
+        "caption": {
+          "default": "",
+          "title": "Caption",
+          "type": "string"
+        }
+      },
+      "required": [
+        "columns",
+        "rows",
+        "alt"
+      ],
+      "title": "TableStimulus",
+      "type": "object"
+    },
     "XYPoint": {
       "additionalProperties": false,
       "properties": {
@@ -444,8 +663,28 @@
       "title": "Summary",
       "type": "string"
     },
+    "blueprint_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Blueprint Id"
+    },
     "question_type": {
-      "$ref": "#/$defs/QuestionType"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/QuestionType"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "difficulty_range": {
       "items": {
@@ -495,7 +734,6 @@
   "required": [
     "name",
     "summary",
-    "question_type",
     "difficulty_range",
     "checked_by",
     "examples"

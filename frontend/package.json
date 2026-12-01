@@ -46,6 +46,7 @@
     "react-hook-form": "^7.85.0",
     "react-markdown": "^10.1.0",
     "react-pdf": "^10.5.0",
+    "react-resizable-panels": "4.15.2",
     "recharts": "^3.10.1",
     "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",

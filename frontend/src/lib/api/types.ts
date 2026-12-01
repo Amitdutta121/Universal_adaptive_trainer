@@ -49,6 +49,10 @@ export type AttemptOut = Schemas["AttemptOut"];
 export type AnsweredOut = Schemas["AnsweredOut"];
 export type ServedQuestionOut = Schemas["ServedQuestionOut"];
 export type QuestionFigure = NonNullable<ServedQuestionOut["figure"]>;
+/** What a blueprint question gives the student to read beside the prompt (ADR-086). */
+export type Stimulus = NonNullable<ServedQuestionOut["stimulus"]>;
+/** How a question is answered: the widget the student sees (ADR-086). */
+export type ResponseType = NonNullable<ServedQuestionOut["response_type"]>;
 export type QuestionSetListResponse = Schemas["QuestionSetListResponse"];
 export type QuestionSetOut = Schemas["QuestionSetOut"];
 export type BookListResponse = Schemas["BookListResponse"];

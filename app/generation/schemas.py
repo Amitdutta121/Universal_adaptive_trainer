@@ -13,14 +13,17 @@ import hashlib
 import random
 import re
 from functools import cache
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict, Field, create_model, model_validator
 
+from app.domain.drafts import TaxonomyClaim
 from app.domain.enums import QuestionKind, QuestionType
 from app.figures.schema import ChartFigure, DiagramFigure
+from app.responses.base import shuffle_key
 
 if TYPE_CHECKING:
+    from app.assessment.blueprints import QuestionBlueprint
     from app.styles.schema import QuestionStyle
 
 
@@ -79,28 +82,6 @@ def with_figure(model: type[TaxonomyClaim], kind: str) -> type[TaxonomyClaim]:
     )
 
 
-class TaxonomyClaim(BaseModel):
-    """The topic and subtopics the generator says its question exercises.
-
-    Every draft carries these because the professor no longer supplies them: the
-    generator is given the whole approved taxonomy and classifies its own output.
-    The ids are unverified here -- :func:`~app.generation.spec.resolve_claimed_taxonomy`
-    is what decides whether they name anything real.
-    """
-
-    topic_id: int = Field(
-        description="Numeric id of the single topic this question belongs to.",
-    )
-    subtopic_ids: list[int] = Field(
-        min_length=1,
-        description=(
-            "Numeric ids of the subtopics this question exercises. All must be "
-            "subtopics of the chosen topic. Name only the subtopics the question "
-            "actually assesses."
-        ),
-    )
-
-
 class MultipleChoiceDraft(TaxonomyClaim):
     """Multiple-choice question draft."""
 
@@ -123,6 +104,18 @@ _LETTER_REFERENCE = re.compile(
 )
 
 
+def option_order(prompt: str, count: int) -> list[int]:
+    """The shuffle :func:`shuffle_options` applies: position ``i`` holds old option ``order[i]``.
+
+    Seeded by the prompt, so it can be recomputed from a stored question (the answer check maps
+    an option index its program printed in the model's own order through it).
+    """
+    order = list(range(count))
+    seed = int(hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16], 16)
+    random.Random(seed).shuffle(order)
+    return order
+
+
 def shuffle_options(draft: MultipleChoiceDraft) -> MultipleChoiceDraft:
     """The draft with its options in an order seeded by the prompt, answer index following.
 
@@ -131,10 +124,7 @@ def shuffle_options(draft: MultipleChoiceDraft) -> MultipleChoiceDraft:
     draft always shuffles the same way. Letter references in the explanation ("option B",
     "(B)") are rewritten to the new letters in one pass; other text is untouched.
     """
-    count = len(draft.options)
-    order = list(range(count))
-    seed = int(hashlib.sha256(draft.prompt.encode("utf-8")).hexdigest()[:16], 16)
-    random.Random(seed).shuffle(order)
+    order = option_order(draft.prompt, len(draft.options))
     new_letter = {chr(ord("A") + old): chr(ord("A") + new) for new, old in enumerate(order)}
 
     def relabel(match: re.Match[str]) -> str:
@@ -292,3 +282,90 @@ def build_content(
     if model is not None:
         payload["model"] = model
     return payload
+
+
+# --- blueprint drafts (ADR-086) --------------------------------------------------------------
+
+#: Draft keys that are the generator's classification, not part of the question it wrote.
+TAXONOMY_KEYS = ("topic_id", "subtopic_ids")
+
+
+def shuffle_choice_content(content: dict[str, Any]) -> dict[str, Any]:
+    """A multiple-choice content dict with its options in the prompt-seeded order of
+    :func:`shuffle_options` (answer index and option letters in the explanation following).
+    A key out of range is left for the checks to reject, never silently changed."""
+    options = content.get("options")
+    index = content.get("correct_option_index")
+    if (
+        not isinstance(options, list)
+        or not isinstance(index, int)
+        or isinstance(index, bool)
+        or not 0 <= index < len(options)
+    ):
+        return dict(content)
+    order = option_order(shuffle_key(content), len(options))
+    return _relabel_explanation(
+        {
+            **content,
+            "options": [options[old] for old in order],
+            "correct_option_index": order.index(index),
+        },
+        order,
+    )
+
+
+def _relabel_explanation(content: dict[str, Any], order: list[int]) -> dict[str, Any]:
+    """``content`` with option letters in its explanation ("option B", "(B)") moved to where
+    the shuffle ``order`` put those options; other text is untouched."""
+    explanation = content.get("explanation")
+    if not isinstance(explanation, str):
+        return content
+    new_letter = {chr(ord("A") + old): chr(ord("A") + new) for new, old in enumerate(order)}
+
+    def relabel(match: re.Match[str]) -> str:
+        prefix, letter, suffix = (
+            match.group(1, 2, 3) if match.group(2) is not None else match.group(4, 5, 6)
+        )
+        return f"{prefix}{new_letter.get(letter, letter)}{suffix}"
+
+    return {**content, "explanation": _LETTER_REFERENCE.sub(relabel, explanation)}
+
+
+def blueprint_content(blueprint: QuestionBlueprint, draft: BaseModel) -> dict[str, Any]:
+    """A validated blueprint draft as question content: taxonomy ids dropped, and the options
+    of a ``multiple_choice`` / ``multiple_select`` response deterministically shuffled
+    (models put the right answer first far more often than chance)."""
+    content = {
+        key: value
+        for key, value in draft.model_dump(mode="json").items()
+        if key not in TAXONOMY_KEYS
+    }
+    if blueprint.response == "multiple_choice":
+        return shuffle_choice_content(content)
+    if blueprint.response == "multiple_select":
+        from app.responses.multiple_select import shuffle_options as shuffle_many
+
+        shuffled = shuffle_many(content)
+        if shuffled.get("options") == content.get("options"):
+            return shuffled  # not shuffled (an invalid key is left for the checks)
+        order = option_order(shuffle_key(content), len(content["options"]))
+        return _relabel_explanation(shuffled, order)
+    return content
+
+
+def blueprint_columns(
+    blueprint: QuestionBlueprint, content: dict[str, Any]
+) -> tuple[str, str | None, str | None]:
+    """``(prompt, reference_solution, tests)`` columns of a blueprint question: the prompt,
+    what a reviewer sees as the answer (its response's ``reference_answer``), and the hidden
+    tests of a code-editor response as JSON."""
+    import json
+
+    from app.responses import get_response
+
+    tests = content.get("tests")
+    return (
+        str(content.get("prompt", "")),
+        get_response(blueprint.response).reference_answer(content),
+        json.dumps(tests) if isinstance(tests, list) else None,
+    )

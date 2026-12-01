@@ -311,10 +311,6 @@ function RecipeSummary({ recipe, edited }: { recipe: ParsedRecipe; edited: boole
           <dt className="text-muted-foreground">Levels</dt>
           <dd>{recipe.guidance_levels.map((level) => LEVEL_LABELS[level]).join(", ")}</dd>
         </div>
-        <div className="flex gap-1">
-          <dt className="text-muted-foreground">Teaches well</dt>
-          <dd>{recipe.fits.map(humanize).join(", ")}</dd>
-        </div>
         {recipe.tool ? (
           <div className="flex gap-1">
             <dt className="text-muted-foreground">Tool</dt>

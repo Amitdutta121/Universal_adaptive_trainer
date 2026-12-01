@@ -17,6 +17,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
+from app.assessment.blueprints import BlueprintGroup, GenerationMode
 from app.assessment.catalog import (
     LEGACY_SUBJECT,
     capabilities_for,
@@ -101,8 +102,10 @@ from app.persistence.models import (
     TopicRow,
     TrainingSessionRow,
 )
+from app.responses.base import ResponseKind
 from app.retrieval.chunks import RetrievedChunk
 from app.settings_store import ModelRole
+from app.stimuli.schema import Stimulus, StimulusKind
 from app.styles import CellTarget, QuestionStyle, SetupSuggestion
 from app.tutorials.schema import TutorialRecipe
 
@@ -274,6 +277,11 @@ class CourseOut(BaseModel):
     capabilities: list[str]
     #: Whether new questions may carry a figure (ADR-080).
     figures_enabled: bool = True
+    #: The blueprints enabled for the course (ADR-086); ``None`` for a course that chose none.
+    allowed_blueprints: list[str] | None = None
+    #: The question-type mix (ADR-101): type id -> 1 (fewer) .. 5 (more). A type not listed
+    #: sits at 3, the middle.
+    question_type_weights: dict[str, int] = Field(default_factory=dict)
 
     @classmethod
     def from_row(cls, row: CourseRow, counts: tuple[int, int, int] = (0, 0, 0)) -> CourseOut:
@@ -292,6 +300,12 @@ class CourseOut(BaseModel):
             question_types=types,
             capabilities=capabilities_for(types),
             figures_enabled=row.figures_enabled,
+            allowed_blueprints=list(row.allowed_blueprints)
+            if row.allowed_blueprints is not None
+            else None,
+            question_type_weights={
+                key: int(value) for key, value in (row.question_type_weights or {}).items()
+            },
         )
 
 
@@ -381,6 +395,30 @@ class SubjectPresetOut(BaseModel):
     ready: bool = True
 
 
+class BlueprintOut(BaseModel):
+    """One registered question blueprint (ADR-086): what the student reads and answers with."""
+
+    id: str
+    label: str
+    group: BlueprintGroup
+    stimulus: StimulusKind
+    response: ResponseKind
+    mode: GenerationMode
+    when_to_use: str
+    verified_by: str
+    #: Its response's grader is built in this install: a new course may enable it.
+    offerable: bool
+
+
+class BlueprintGroupOut(BaseModel):
+    """A heading of the blueprint catalog, with its blueprints in catalog order."""
+
+    id: BlueprintGroup
+    title: str
+    hint: str
+    blueprints: list[BlueprintOut]
+
+
 class AssessmentCatalogResponse(BaseModel):
     """What a course can assess: the registry option D's course creation reads."""
 
@@ -388,6 +426,8 @@ class AssessmentCatalogResponse(BaseModel):
     question_types: list[QuestionTypeOut]
     groups: list[QuestionTypeGroupOut]
     subjects: list[SubjectPresetOut]
+    #: The blueprint catalog (ADR-086), grouped; a new course enables the offerable ones.
+    blueprint_groups: list[BlueprintGroupOut] = Field(default_factory=list)
 
 
 class CourseListResponse(BaseModel):
@@ -401,6 +441,9 @@ class CourseCreate(BaseModel):
     subject: str | None = Field(default=None, max_length=50)
     #: The question types to allow. Omitted: the subject's defaults. Each must be offerable.
     question_types: list[str] | None = None
+    #: The blueprints to enable (ADR-086). Omitted: every offerable blueprint. Each must be
+    #: offerable; an empty list is refused.
+    allowed_blueprints: list[str] | None = None
 
     @field_validator("name")
     @classmethod
@@ -424,6 +467,9 @@ class CourseUpdate(BaseModel):
     subject: str | None = Field(default=None, max_length=50)
     #: Off, new questions are written without figures (ADR-080); existing ones keep theirs.
     figures_enabled: bool | None = None
+    #: The question-type mix (ADR-101), type id -> 1 (fewer) .. 5 (more); replaces the stored
+    #: mix. It steers questions generated from now on; existing questions are untouched.
+    question_type_weights: dict[str, Annotated[int, Field(ge=1, le=5)]] | None = None
 
 
 class BookSummary(BaseModel):
@@ -848,6 +894,11 @@ class QuestionSummary(BaseModel):
     prompt: str
     kind: QuestionKind
     question_type: QuestionType | None
+    #: The registered blueprint (ADR-086); ``None`` for a question written before blueprints.
+    blueprint_id: str | None = None
+    #: How the student answers (the widget and its review): the blueprint's response, or the
+    #: legacy type's. ``None`` for an unregistered blueprint or unknown type.
+    response_type: ResponseKind | None = None
     difficulty: Difficulty
     status: QuestionStatus
     curriculum_version_id: int | None
@@ -892,6 +943,7 @@ class QuestionSummary(BaseModel):
 
     @classmethod
     def from_row(cls, row: QuestionRow) -> QuestionSummary:
+        from app.assessment.serving import response_type_of
         from app.question_types import figure_view
 
         report = row.validation_report
@@ -900,6 +952,8 @@ class QuestionSummary(BaseModel):
             prompt=row.prompt,
             kind=row.kind,
             question_type=row.question_type,
+            blueprint_id=row.blueprint_id,
+            response_type=response_type_of(row.blueprint_id, row.question_type),
             difficulty=row.difficulty,
             status=row.status,
             curriculum_version_id=row.curriculum_version_id,
@@ -1024,6 +1078,8 @@ class QuestionListResponse(BaseModel):
     #: The topic filter (any of these), echoed back like ``status``.
     topic_id: list[int] | None = None
     run_id: str | None = None
+    #: The blueprint filter (any of these), echoed back like ``status``.
+    blueprint_id: list[str] | None = None
 
 
 #: Which unreviewed questions the review queue offers. ``scoreable`` restricts
@@ -2222,6 +2278,11 @@ class TrainingSessionOut(BaseModel):
     ended_at: datetime | None
     served_count: int
     answered_count: int
+    #: A focused run's topic (ADR-085); ``None`` in auto mode.
+    focus_topic_id: int | None = None
+    focus_topic_name: str | None = None
+    #: How many questions a focused run serves before it ends; ``None`` in auto mode.
+    question_limit: int | None = None
 
     @classmethod
     def from_row(
@@ -2230,9 +2291,13 @@ class TrainingSessionOut(BaseModel):
         *,
         student_name: str | None = None,
         set_label: str | None = None,
+        focus_topic_name: str | None = None,
     ) -> TrainingSessionOut:
         attempts = list(row.attempts)
         return cls(
+            focus_topic_id=row.focus_topic_id,
+            focus_topic_name=focus_topic_name,
+            question_limit=row.question_limit,
             id=row.id,
             student_id=row.student_id,
             student_name=student_name,
@@ -2261,6 +2326,34 @@ class TrainingSessionListResponse(BaseModel):
 class StartTrainingSessionRequest(BaseModel):
     student_id: int
     set_version_id: int
+    #: Learn one topic (ADR-085): a focused adaptive run of a few questions. Omit for auto mode.
+    focus_topic_id: int | None = None
+
+
+class ClassroomTopicOut(BaseModel):
+    """One topic a learner can Learn; subtopics stay internal to the engine (ADR-085)."""
+
+    id: int
+    name: str
+    #: Approved questions the set can serve for the topic now.
+    question_count: int
+    #: Whether Learn can start: questions in the bank, or a classroom that writes them live.
+    available: bool
+    #: The learner's BKT mastery of the topic (0-1), when the request names a learner.
+    mastery: float | None = None
+
+
+class ClassroomSyllabusOut(BaseModel):
+    """A classroom's topics, for Learn on one topic (ADR-085)."""
+
+    set_version_id: int
+    question_limit: int
+    topics: list[ClassroomTopicOut]
+
+
+#: A stimulus as a student sees it (ADR-086): the validated model's display fields only, a
+#: union discriminated by ``kind``. Stimuli hold no answer key by contract.
+StimulusOut = Stimulus
 
 
 class ParsonsBlockOut(BaseModel):
@@ -2288,9 +2381,10 @@ class ServedQuestionOut(BaseModel):
 
     Every presentable field is listed explicitly. The stored ``content`` is never
     published as-is, because it holds the answer -- ``correct_option_index``,
-    ``correct_answer``, ``expected_output``, ``correct_order`` and
-    ``reference_solution`` all live there. A whitelist per type is the only shape
-    where adding a question format cannot leak its answer by default.
+    ``correct_answer``, ``expected``, ``correct_order``, ``reference_solution`` and the
+    rest all live there. The fields come from one whitelist
+    (:func:`app.assessment.serving.student_payload`), shared with static quizzes, so adding a
+    blueprint or a response cannot leak its answer by default.
     """
 
     training_session_id: int
@@ -2308,16 +2402,29 @@ class ServedQuestionOut(BaseModel):
     subtopic_name: str | None
     question_id: int
     question_type: QuestionType | None
+    #: The registered blueprint (ADR-086); ``None`` for a question written before blueprints.
+    blueprint_id: str | None = None
+    #: How the student answers: the widget to show. Set for blueprint and legacy questions.
+    response_type: ResponseKind | None = None
     prompt: str
-    #: Multiple choice only.
+    #: What the student reads alongside the prompt (code, diagram, chart, table, SVG).
+    stimulus: StimulusOut | None = None
+    #: Choice responses (multiple choice, select-all, true/false).
     options: list[str] | None = None
-    #: Output prediction, code completion and debugging: the code to reason about.
+    #: Select-all: the student may pick several options (submitted as ``"0,2"``).
+    multi_select: bool = False
+    #: Legacy output prediction, code completion and debugging: the code to reason about.
     code: str | None = None
-    #: Parsons only, in a shuffled order the student has to fix.
+    #: Ordering only, in a shuffled order the student has to fix.
     blocks: list[ParsonsBlockOut] | None = None
+    #: Ordering only: whether the student sets each block's indent.
+    allow_indent: bool = True
+    #: Code editor only: what the editor starts with, and its language.
+    starter_code: str | None = None
+    code_language: str | None = None
     #: How to write the answer, for types that need it (e.g. "a number with its unit").
     answer_hint: str | None = None
-    #: The figure to read before answering (ADR-080), any type.
+    #: The figure to read before answering (ADR-080), legacy questions.
     figure: Figure | None = None
     #: Numeric response only: whether the answer takes a unit. ``None`` for other types.
     takes_unit: bool | None = None
@@ -2327,9 +2434,17 @@ class ServedQuestionOut(BaseModel):
 
     @classmethod
     def from_served(cls, served: Any, *, subtopic_name: str | None = None) -> ServedQuestionOut:
+        from app.assessment.serving import student_payload
+
         attempt = served.attempt
         question = served.question
-        view = _student_view(question.question_type, question.content or {}, seed=attempt.id)
+        blueprint_id = getattr(question, "blueprint_id", None)
+        view = student_payload(
+            blueprint_id=blueprint_id,
+            question_type=question.question_type,
+            content=question.content,
+            seed=attempt.id,
+        )
         return cls(
             training_session_id=attempt.session_id,
             attempt_id=attempt.id,
@@ -2343,28 +2458,23 @@ class ServedQuestionOut(BaseModel):
             subtopic_name=subtopic_name,
             question_id=question.id,
             question_type=question.question_type,
+            blueprint_id=blueprint_id,
+            response_type=view.response_type,
             prompt=question.prompt,
+            stimulus=view.stimulus,
             options=view.options,
+            multi_select=view.multi_select,
             code=view.code,
             blocks=None
             if view.blocks is None
             else [ParsonsBlockOut(**block) for block in view.blocks],
+            allow_indent=view.allow_indent,
+            starter_code=view.starter_code,
+            code_language=view.code_language,
             answer_hint=view.answer_hint,
             figure=view.figure,
             takes_unit=view.takes_unit,
         )
-
-
-def _student_view(question_type: QuestionType | None, content: dict, *, seed: int):
-    """The type module's whitelist of what a student may see (T0a)."""
-    from app.question_types import StudentView, get_type
-
-    if question_type is None:
-        return StudentView()
-    try:
-        return get_type(question_type).student_view(content, seed=seed)
-    except KeyError:
-        return StudentView()
 
 
 class AnswerRequest(BaseModel):
@@ -2446,6 +2556,10 @@ class AttemptOut(BaseModel):
     answer: str | None
     created_at: datetime
     answered_at: datetime | None
+    #: The topic's mastery just before and after this answer; ``None`` while open. Lets a
+    #: finished run report where it started and ended, whatever later runs did since.
+    mastery_before: float | None = None
+    mastery_after: float | None = None
 
     @classmethod
     def from_row(cls, row: StudentAttemptRow) -> AttemptOut:
@@ -2464,6 +2578,8 @@ class AttemptOut(BaseModel):
             answer=row.answer,
             created_at=row.created_at,
             answered_at=row.answered_at,
+            mastery_before=row.mastery_before,
+            mastery_after=row.mastery_after,
         )
 
 
@@ -2620,13 +2736,15 @@ class SaveSetupRequest(BaseModel):
     approved_styles: list[SubtopicStyles]
     cell_targets: list[CellTarget]
     round_size: int = Field(default=10, ge=1, le=50)
+    #: False saves the setup without starting a round (no model credit spent).
+    generate: bool = True
 
 
 class SaveSetupResponse(BaseModel):
-    """The saved setup and the first round it started."""
+    """The saved setup and the round it started, if any."""
 
     setup_id: int
-    round_id: int
+    round_id: int | None = None
 
 
 class GenerationRoundOut(BaseModel):

@@ -1,10 +1,14 @@
-"""Drafting a question style from a professor's words, for the course agent.
+"""Drafting a question style from a professor's words, for the course agent (ADR-086).
 
-The model writes the fields of a :class:`~app.styles.schema.QuestionStyle`; the id is built here
-from the subject's prefix, never trusted. The draft then goes through the same checks a saved
-course style passes (:func:`app.styles.library.add_course_style`): ids, the course's question
-types, and each example through its type's authoring checks and grader. An invalid draft gets
-one repair retry naming the problems. Saves nothing: ``save_style`` does, on approval.
+Every drafted style is built on one registered blueprint (``app.assessment.blueprints``): the
+model writes the style's fields and two worked examples, and the id is built here from the
+subject's prefix, never trusted. The drafter is told the blueprint's rules and the exact JSON
+schema of its examples' answer key (``compose_draft_model``), so examples match the contract on
+the first try. The draft then goes through the same checks a saved course style passes
+(:func:`app.styles.library.add_course_style`): ids, the course's blueprints, and each example
+through the blueprint's deterministic stages. An invalid draft gets one repair retry naming the
+problems (and, when the model picked the blueprint itself, that blueprint's schema). Saves
+nothing: ``save_style`` or ``approve_course_design`` does.
 """
 
 from __future__ import annotations
@@ -12,22 +16,43 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.orm import Session
 
-from app.assessment.catalog import FIGURE_KINDS_BY_ID, built_figure_kinds
-from app.domain.enums import Difficulty, QuestionType
+from app.assessment.blueprints import (
+    BLUEPRINTS_BY_ID,
+    QuestionBlueprint,
+    compose_draft_model,
+)
+from app.domain.enums import Difficulty
 from app.errors import MalformedModelOutputError
-from app.figures.schema import MERMAID_KINDS
 from app.llm import ChatTurn, StructuredLLMClient
+from app.stimuli.schema import Stimulus
 from app.styles.checks import check_example, check_ids
-from app.styles.library import styles_for
+from app.styles.library import allowed_blueprint_ids, style_refusal, styles_for
 from app.styles.loader import dump_style
-from app.styles.schema import ExampleQuestion, QuestionStyle, StyleFigure
+from app.styles.schema import ExampleQuestion, QuestionStyle
 from app.subjects import SubjectProfile
 
 MAX_ATTEMPTS = 2
+
+
+class DraftExample(BaseModel):
+    """One worked example, in the blueprint's own fields."""
+
+    prompt: str = Field(description="What the student is asked.")
+    stimulus: Stimulus | None = Field(
+        default=None,
+        description="What the student reads beside the prompt, of the blueprint's stimulus "
+        "kind; null when the blueprint has none (or an svg one, drawn when generated).",
+    )
+    answer_fields: dict[str, Any] = Field(
+        description="The answer key: exactly the response fields of the blueprint's schema."
+    )
+    explanation: str = Field(description="Why the answer is right.")
+    grounding: str = Field(default="", description="The kind of book section it comes from.")
 
 
 class StyleDraft(BaseModel):
@@ -36,65 +61,67 @@ class StyleDraft(BaseModel):
     slug: str = Field(description="snake_case, at most 40 characters; the id is <prefix>.<slug>")
     name: str = Field(description="Short imperative, as a professor would say it")
     summary: str = Field(description="One sentence: what the student does and what it checks")
-    question_type: QuestionType
+    blueprint_id: str = Field(description="One blueprint id from the list given")
     difficulty_range: list[Difficulty] = Field(min_length=1)
     checked_by: str = Field(description="How the answer is checked, in plain words")
     applies_to: list[str] = Field(
         default_factory=list, description="Kinds of subtopic the style fits"
     )
-    figure: StyleFigure = Field(
-        default="none",
-        description="none, or the kind of figure each question shows the student to read",
-    )
-    examples: list[ExampleQuestion] = Field(description="Exactly two real, correct examples")
+    examples: list[DraftExample] = Field(description="Exactly two real, correct examples")
 
 
-_DIAGRAM_KINDS = ", ".join(kind for kind in MERMAID_KINDS if not kind.startswith("stateDiagram"))
-
-#: How a style asks for a figure (ADR-080). Subject-neutral: the material decides, not the
-#: subject (``tests/test_figure_styles.py`` scans it).
-FIGURE_SYSTEM = f"""\
-`figure` says whether each question shows the student a figure to read. Keep `none` unless the
-answer depends on reading one. Choose a figure when the material the style asks about is
-something to look at: a structure, a process or flow, states and the transitions between them, a
-cycle, a dataset, a grid. A style that asks to recall a definition, a fact or a term keeps
-`none`. Use only the figure kinds listed with the request.
-- diagram: each example's `figure` is {{"kind": "diagram", "source": <Mermaid source>, "alt",
-  "caption"}}. The source starts with one of: {_DIAGRAM_KINDS}. Draw states and transitions as a
-  flowchart with labelled edges, not a stateDiagram. No click, init directives, links or
-  scripts; Mermaid has no escapes, so write A["label"] and #quot; for a quote in a label.
-- chart: each example's `figure` is {{"kind": "chart", "chart": {{"type": bar | line | pie |
-  doughnut | scatter, "data": {{"labels": [...], "datasets": [{{"label", "data": [one number per
-  label]}}]}}, "x_title", "y_title"}}, "alt", "caption"}}. A scatter chart has no labels and its
-  data are {{"x", "y"}} points.
-- computed: a program draws the figure when questions are generated, so the examples carry no
-  `figure`.
-The figure is needed to answer and does not give the answer away. Label every node, axis and
-series. `alt` says in words everything the figure shows. Without a figure, examples carry none."""
-
-SYSTEM = (
-    """\
+SYSTEM = """\
 You design question styles for an adaptive assessment system. A style is one reusable way of
-asking: one question type, the difficulties it can be written at, and how the answer is checked.
-A generator later writes many questions in the style for each subtopic of the course, so the
-style describes a kind of question, not one question.
+asking, built on exactly one blueprint: a fixed pairing of what the student reads (the
+stimulus), how they answer (the response) and how the answer is verified. A generator later
+writes many questions in the style for each subtopic of the course, so the style describes a
+kind of question, not one question.
 
 Write exactly two examples. They are shown to the professor before approving, and they must be
-real, correct questions that pass the type's own checks:
-- multiple_choice: `options` with exactly one `correct: true`; `answer` explains it.
-- true_false: options `True` and `False`, exactly one correct.
-- short_answer: `answer` is the accepted answer.
-- output_prediction: `code`, and `answer` is exactly what the code prints.
-- parsons: `lines` are the solution's lines in the correct order, 4 spaces per indent level.
-- code_completion, debugging, coding: `solution` is the correct Python program and
-  `test_cases` each have `assert` (and/or `stdin` / `stdout`); `tests` equals their count.
-  For debugging, `code` is the buggy program and must fail at least one test.
-Use only the question types the course allows. `grounding` names the kind of book section the
-example comes from. Keep names short and summaries to one sentence.
+real, correct questions that pass the blueprint's deterministic checks:
+- `prompt` is what the student is asked.
+- `stimulus` is the code, diagram, chart or table the student reads, of the blueprint's
+  stimulus kind, following the blueprint's rules; null when the blueprint has none.
+- `answer_fields` holds exactly the response fields of the blueprint's schema, nothing else.
+- `explanation` says why the answer is right.
+Code is executed when the blueprint says it is verified by running it: the key must be exactly
+what the code prints. Use only blueprint ids the course allows. `grounding` names the kind of
+book section the example comes from. Keep names short and summaries to one sentence."""
 
-"""
-    + FIGURE_SYSTEM
-)
+
+def blueprint_guide(blueprint: QuestionBlueprint) -> str:
+    """The blueprint's contract for the drafter: rules, verification and the JSON Schema of
+    its examples' ``answer_fields`` (the response fields of ``compose_draft_model``)."""
+    schema = compose_draft_model(blueprint).model_json_schema()
+    own = {"prompt", "stimulus", "explanation", "topic_id", "subtopic_ids"}
+    properties = {
+        name: prop for name, prop in schema.get("properties", {}).items() if name not in own
+    }
+    required = [name for name in schema.get("required", []) if name in properties]
+    fields: dict[str, Any] = {"properties": properties, "required": required}
+    if "$defs" in schema:
+        fields["$defs"] = schema["$defs"]
+    if blueprint.stimulus == "none":
+        stimulus = "none: `stimulus` is null."
+    elif blueprint.stimulus == "svg":
+        stimulus = "svg, drawn by a program when questions are generated: `stimulus` is null."
+    else:
+        stimulus = f'`stimulus` is a {blueprint.stimulus} stimulus (kind "{blueprint.stimulus}").'
+    lines = [
+        f"Blueprint {blueprint.id} ({blueprint.label}): {blueprint.stimulus} stimulus, "
+        f"{blueprint.response} response, {blueprint.mode} generation.",
+        f"Stimulus: {stimulus}",
+    ]
+    if blueprint.rules:
+        lines.append(f"Rules: {blueprint.rules}")
+    if blueprint.mode == "programmatic":
+        lines.append(
+            "Examples are two static copies of what the program will compute; write them "
+            "directly, no program."
+        )
+    lines.append(f"Verified by: {blueprint.verified_by}")
+    lines.append(f"`answer_fields` (JSON Schema): {json.dumps(fields, ensure_ascii=False)}")
+    return "\n".join(lines)
 
 
 @dataclass(frozen=True)
@@ -127,20 +154,36 @@ def _style_id(prefix: str, slug: str) -> str:
     return f"{prefix}.{clean}"
 
 
+def _catalog_lines(allowed: list[str]) -> str:
+    return "\n".join(
+        f"- {bp.id}: {bp.label}. Use for: {bp.when_to_use} Verified: {bp.verified_by}"
+        for bp in (BLUEPRINTS_BY_ID[blueprint_id] for blueprint_id in allowed)
+    )
+
+
 def _prompt(
     profile: SubjectProfile,
     existing: list[QuestionStyle],
     description: str,
     current: str | None,
+    blueprint_id: str | None,
 ) -> str:
-    allowed = ", ".join(profile.question_types) or "any"
-    figures = "; ".join(f"{kind.id} ({kind.description})" for kind in built_figure_kinds())
-    parts = [f"The course's question types: {allowed}.", f"Figure kinds: none; {figures}."]
+    allowed = allowed_blueprint_ids(profile)
+    if blueprint_id is not None and blueprint_id in BLUEPRINTS_BY_ID:
+        parts = [
+            f"Use exactly blueprint_id {blueprint_id}.",
+            blueprint_guide(BLUEPRINTS_BY_ID[blueprint_id]),
+        ]
+    else:
+        parts = [f"The course's blueprints (choose one):\n{_catalog_lines(allowed)}"]
     if existing:
-        shown = "\n---\n".join(dump_style(style) for style in existing[:2])
         names = "; ".join(f"{style.id}: {style.name}" for style in existing)
         parts.append(f"Styles this course already has (do not repeat them): {names}")
-        parts.append(f"Two of them in full, for their shape:\n{shown}")
+        # Only blueprint styles show the shape to copy: a legacy library style's examples
+        # (options, code, solution) are not a blueprint example's fields.
+        if shaped := [style for style in existing if style.blueprint_id is not None][:2]:
+            shown = "\n---\n".join(dump_style(style) for style in shaped)
+            parts.append(f"Some of them in full, for their shape:\n{shown}")
     if current:
         parts.append(f"The style to revise:\n{current}")
         parts.append(f"Revise it as the professor asks: {description}")
@@ -155,14 +198,30 @@ def _problems(
     problems: list[str] = []
     if style.id in {s.id for s in existing}:
         problems.append(f"the id {style.id} is taken; choose another slug")
-    if profile.question_types and style.question_type.value not in profile.question_types:
-        allowed = ", ".join(profile.question_types)
-        problems.append(f"question type {style.question_type.value} is not one of: {allowed}")
-    if style.figure != "none" and not FIGURE_KINDS_BY_ID[style.figure].built:
-        problems.append(f"{style.figure} figures cannot be generated yet; choose another kind")
+    refusal = style_refusal(style, profile)
+    if refusal is not None:
+        allowed = ", ".join(allowed_blueprint_ids(profile))
+        problems.append(f"{refusal[1]} Choose one of: {allowed}")
     problems += check_ids({profile.storage_key: [*existing, style]})
     problems += [p for n in range(len(style.examples)) for p in check_example(style, n)]
     return problems
+
+
+def _style_data(draft: StyleDraft, blueprint_id: str | None) -> dict[str, Any]:
+    data = draft.model_dump(mode="json", exclude={"slug", "examples"})
+    if blueprint_id is not None:
+        data["blueprint_id"] = blueprint_id
+    data["examples"] = [
+        ExampleQuestion(
+            prompt=example.prompt,
+            stimulus=example.stimulus,
+            answer_fields=example.answer_fields,
+            explanation=example.explanation,
+            grounding=example.grounding,
+        ).model_dump(mode="json", exclude_none=True)
+        for example in draft.examples
+    ]
+    return data
 
 
 def draft_style(
@@ -171,18 +230,22 @@ def draft_style(
     client: StructuredLLMClient,
     description: str,
     current_yaml: str | None = None,
+    *,
+    blueprint_id: str | None = None,
 ) -> StyleDraftResult:
     """A style drafted (or ``current_yaml`` revised) from the professor's words. Saves nothing.
 
-    The returned YAML is what ``save_style`` takes. When ``problems`` is not empty the draft
-    still failed after the repair retry; it comes back anyway so it can be fixed by hand.
+    ``blueprint_id`` fixes the blueprint (the course designer passes the one the professor
+    approved); without it the model picks one of the course's. The returned YAML is what
+    ``save_style`` takes. When ``problems`` is not empty the draft still failed after the
+    repair retry; it comes back anyway so it can be fixed by hand.
     """
     existing = styles_for(session, profile)
     prefix = id_prefix(profile, existing)
     if current_yaml:
         # A revision keeps its own id, so drop it from the "taken" list.
         existing = [s for s in existing if f"id: {s.id}" not in current_yaml]
-    prompt = _prompt(profile, existing, description, current_yaml)
+    prompt = _prompt(profile, existing, description, current_yaml, blueprint_id)
     asking = prompt
     history: list[ChatTurn] = []
     last_yaml = current_yaml or ""
@@ -200,7 +263,7 @@ def draft_style(
             problems = [f"the reply did not match the requested structure ({exc.detail or ''})"]
             asking = f"{prompt}\n\nYour last reply could not be read: {problems[0]}. Try again."
             continue
-        data = draft.model_dump(mode="json", by_alias=True, exclude={"slug"})
+        data = _style_data(draft, blueprint_id)
         try:
             style = QuestionStyle.model_validate(
                 {**data, "id": _style_id(prefix, draft.slug), "subject": profile.storage_key}
@@ -220,4 +283,7 @@ def draft_style(
         history = [("user", prompt), ("assistant", json.dumps(draft.model_dump(mode="json")))]
         listed = "\n".join(f"- {problem}" for problem in problems)
         asking = f"That style cannot be used:\n{listed}\nWrite it again, fixing these."
+        chosen = BLUEPRINTS_BY_ID.get(data.get("blueprint_id") or "")
+        if blueprint_id is None and chosen is not None:
+            asking += f"\n\n{blueprint_guide(chosen)}"
     return StyleDraftResult(yaml=last_yaml, problems=problems, style=style)

@@ -18,7 +18,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { API_BASE_URL } from "@/lib/env";
-import { ApiError, api, COURSE_HEADER, unwrap } from "./client";
+import { ApiError, api, COURSE_HEADER, STUDENT_HEADER, unwrap } from "./client";
 import type {
   GuidelineListResponse,
   QuestionStatus,
@@ -1100,6 +1100,27 @@ export const useQuestionSet = (setVersionId: number, { enabled = true } = {}) =>
       ),
   });
 
+/**
+ * A classroom's syllabus for Learn on one subtopic (ADR-085). With the learner's token, each
+ * topic carries their mastery; the token is passed here because this route is not one the
+ * client's student-token middleware covers.
+ */
+export const useClassroomSyllabus = (
+  setVersionId: number | null,
+  learnerToken: string | null,
+) =>
+  useQuery({
+    queryKey: ["question-sets", "syllabus", setVersionId, learnerToken] as const,
+    enabled: setVersionId !== null,
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/question-sets/{set_version_id}/syllabus", {
+          params: { path: { set_version_id: setVersionId as number } },
+          headers: learnerToken ? { [STUDENT_HEADER]: learnerToken } : {},
+        }),
+      ),
+  });
+
 export const useProdQuestionSet = ({ enabled = true } = {}) =>
   useQuery({
     queryKey: qk.questionSets.prod(),
@@ -1481,6 +1502,15 @@ export const useAttemptReview = (attemptId: number | null, { enabled = true } = 
         }),
       ),
   });
+
+/** Run the student's Python for an open attempt: output only, nothing scored or stored. */
+export const runAttemptCode = (attemptId: number, code: string, stdin: string) =>
+  unwrap(
+    api.POST("/api/attempts/{attempt_id}/run", {
+      params: { path: { attempt_id: attemptId } },
+      body: { code, stdin },
+    }),
+  );
 
 export function useAnswerAttempt() {
   const client = useQueryClient();

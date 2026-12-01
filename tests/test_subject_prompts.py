@@ -154,7 +154,7 @@ def test_an_ml_course_that_picks_a_code_type_gets_the_code_wording() -> None:
 def test_every_course_gets_the_prompt_style_rules() -> None:
     for profile in (PYTHON_PROFILE, PHYSICS, BIOLOGY, ML):
         system = common_system(profile)
-        assert "Write the prompt field in light Markdown" in system
+        assert "rendered by one Markdown renderer" in system
         assert "State the task in one short sentence" in system
 
 

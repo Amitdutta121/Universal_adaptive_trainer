@@ -8,7 +8,8 @@ cosine at or above :data:`DUPLICATE_THRESHOLD` fails the attempt, a score at or 
 
 The comparison pool is the same topic, approved or validation-passed questions
 (:meth:`~app.persistence.repositories.QuestionRepository.list_dedup_candidates`). The text
-compared is the prompt, the code, the options and the figure as text (:func:`embed_text`):
+compared is the prompt, the code, the options and the stimulus or figure as text
+(:func:`embed_text`):
 output-prediction questions share one generic stem, so without the code they all look alike.
 
 Candidate vectors are cached in ``question_embeddings`` and re-embedded only when the
@@ -33,6 +34,7 @@ from app.figures.text import figure_as_text
 from app.persistence.models import QuestionEmbeddingRow, QuestionRow, QuestionSimilarityRow
 from app.persistence.repositories import QuestionRepository
 from app.retrieval.embedder import Embedder
+from app.stimuli import stimulus_as_text
 
 logger = logging.getLogger(__name__)
 
@@ -67,10 +69,13 @@ EXACT_MATCH_MODEL = "exact-text"
 
 
 def embed_text(prompt: str | None, content: Mapping[str, Any] | None) -> str:
-    """The text a question is compared on: prompt, then code, then options, then figure.
+    """The text a question is compared on: prompt, then code, then options, then stimulus
+    (ADR-086), then a legacy figure.
 
-    The figure (as :func:`~app.figures.text.figure_as_text`) is part of the question: the same
-    wording over a different chart or diagram is a different question.
+    The stimulus (as :func:`~app.stimuli.stimulus_as_text`) and the figure (as
+    :func:`~app.figures.text.figure_as_text`) are part of the question: the same wording over a
+    different table, chart, diagram or program is a different question. A question with
+    neither compares on exactly the text it did before, so cached hashes stay valid.
     """
     content = content or {}
     parts = [prompt or ""]
@@ -80,6 +85,9 @@ def embed_text(prompt: str | None, content: Mapping[str, Any] | None) -> str:
     options = content.get("options")
     if isinstance(options, list):
         parts.extend(str(option) for option in options)
+    stimulus = stimulus_as_text(content.get("stimulus"))
+    if stimulus:
+        parts.append(stimulus)
     figure = figure_as_text(content.get("figure"))
     if figure:
         parts.append(figure)

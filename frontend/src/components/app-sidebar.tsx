@@ -66,6 +66,7 @@ const NAV_GROUPS: ReadonlyArray<{ label: string; keys: readonly string[] }> = [
   { label: "Content Pipeline", keys: ["books", "curriculum", "tutorials", "questions"] },
   { label: "Calibration", keys: ["review", "coverage", "judges"] },
   { label: "Adaptive Training", keys: ["classrooms", "roster", "students"] },
+  { label: "Quiz", keys: ["quizzes"] },
 ];
 
 function sectionsFor(keys: readonly string[]): NavSection[] {

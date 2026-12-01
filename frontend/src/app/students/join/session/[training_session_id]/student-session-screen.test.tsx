@@ -44,7 +44,9 @@ const answered = {
   tutorial_blocks: [block(2, "Worked tutorial text")],
 } as unknown as AnsweredOut;
 
-let session: { ended_at: string | null };
+let session: Record<string, unknown>;
+let progressData: unknown;
+let review: unknown;
 let next: { data: ServedQuestionOut | undefined; error: unknown; isError: boolean };
 const mutateAsync = vi.fn(async () => answered);
 
@@ -63,15 +65,16 @@ vi.mock("@/lib/api/queries", () => ({
       ...session,
     },
   }),
-  useTrainingSessionProgress: () => ({ data: undefined }),
+  useTrainingSessionProgress: () => ({ data: progressData }),
   useNextQuestion: () => ({ ...next, isPending: false, isFetching: false, refetch: vi.fn() }),
-  useAttemptReview: () => ({ data: undefined }),
+  useAttemptReview: () => ({ data: review }),
   useAnswerAttempt: () => ({ mutateAsync, isPending: false, isError: false, error: null }),
   useEndTrainingSession: () => ({ mutateAsync: vi.fn(), isPending: false, isError: false }),
   useRequestLiveQuestion: () => ({ mutate: vi.fn(), isPending: false }),
+  useStartTrainingSession: () => ({ mutateAsync: vi.fn(), isPending: false, isError: false }),
 }));
 
-import { StudentSessionScreen } from "./student-session-screen";
+import { parseStdoutMismatch, StudentSessionScreen } from "./student-session-screen";
 
 /** True when `first` comes before `second` in document (reading and focus) order. */
 function precedes(first: HTMLElement, second: HTMLElement) {
@@ -80,7 +83,10 @@ function precedes(first: HTMLElement, second: HTMLElement) {
 
 beforeEach(() => {
   session = { ended_at: null };
+  progressData = undefined;
+  review = undefined;
   next = { data: served, error: null, isError: false };
+  mutateAsync.mockImplementation(async () => answered);
 });
 
 describe("student session screen", () => {
@@ -180,5 +186,84 @@ describe("student session screen", () => {
     expect(screen.getByText("Session closed")).toBeInTheDocument();
     expect(screen.queryByText("Question 1")).not.toBeInTheDocument();
     expect(screen.queryByText("Pre-teaching text")).not.toBeInTheDocument();
+  });
+
+  it("ends a focused run on a summary, not on a next question", async () => {
+    session = {
+      ended_at: null,
+      focus_topic_id: 3,
+      focus_topic_name: "Loops",
+      question_limit: 10,
+      student_id: 1,
+    };
+    next = { data: { ...served, ordinal: 10 }, error: null, isError: false };
+    const view = render(<StudentSessionScreen trainingSessionId={5} />);
+    await userEvent.type(screen.getByRole("textbox"), "6");
+    await userEvent.click(screen.getByRole("button", { name: /Submit answer/ }));
+
+    // The server closed the run on its tenth answer.
+    session = { ...session, ended_at: "2026-10-24T11:00:00", answered_count: 10 };
+    progressData = {
+      average_score: 53,
+      // A later run has since moved the live mastery; the summary reports this run's own.
+      topics: [{ topic_id: 3, topic_name: "Loops", p_known: 0.07, band: "low" }],
+      subtopics: [],
+      recent_attempts: Array.from({ length: 10 }, (_, index) => ({
+        id: 100 + index,
+        session_id: 5,
+        ordinal: index + 1,
+        score: index < 6 ? 100 : 0,
+        question_type: null,
+        mastery_before: index === 0 ? 0.1 : 0.5,
+        mastery_after: index === 9 ? 0.483 : 0.5,
+      })),
+    };
+    view.rerender(<StudentSessionScreen trainingSessionId={5} />);
+
+    expect(screen.queryByRole("region", { name: "Run summary" })).not.toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: /See your summary/ }));
+
+    const summary = screen.getByRole("region", { name: "Run summary" });
+    expect(summary).toHaveTextContent("10 of 10 questions done");
+    expect(summary).toHaveTextContent("10% → 48%");
+    expect(summary).toHaveTextContent("Not mastered yet.");
+    expect(screen.getByRole("button", { name: /Practice Loops again/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Next question/ })).not.toBeInTheDocument();
+  });
+
+  it("shows expected and actual output as lines, and tests as cases", async () => {
+    mutateAsync.mockImplementation(async () => ({
+      ...answered,
+      detail: String.raw`Test 1: stdout mismatch; expected 'c\na\n1\n3', got 'c\na\n1\n2'.`,
+      total_tests: 1,
+      passed_tests: 0,
+    }));
+    review = {
+      content: {},
+      question: { question_type: null, blueprint_id: null, response_type: null },
+      taxonomy: { topic: "Loops", subtopics: [] },
+      reference_solution: null,
+      tests: String.raw`[{"stdin": "", "stdout": "c\na\n1\n3\n", "assert": null}]`,
+    };
+    render(<StudentSessionScreen trainingSessionId={5} />);
+    await userEvent.type(screen.getByRole("textbox"), "6");
+    await userEvent.click(screen.getByRole("button", { name: /Submit answer/ }));
+
+    expect(await screen.findByText("Test 1: output didn't match")).toBeInTheDocument();
+    expect(screen.getByText("Expected output")).toBeInTheDocument();
+    expect(screen.queryByText(/"assert"/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/What was correct/)).not.toBeInTheDocument();
+  });
+});
+
+describe("parseStdoutMismatch", () => {
+  it("decodes the grader's repr strings", () => {
+    expect(
+      parseStdoutMismatch(String.raw`Test 2: stdout mismatch; expected 'a\nb', got "it\'s".`),
+    ).toEqual({ test: "2", expected: "a\nb", actual: "it's" });
+  });
+
+  it("leaves other feedback alone", () => {
+    expect(parseStdoutMismatch("Test 1: raised NameError.")).toBeNull();
   });
 });

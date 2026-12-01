@@ -297,6 +297,7 @@ def test_question_list_is_empty_before_any_generation(client: TestClient) -> Non
         "curriculum_version_id": None,
         "topic_id": None,
         "run_id": None,
+        "blueprint_id": None,
     }
 
 

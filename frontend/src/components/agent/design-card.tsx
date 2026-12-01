@@ -23,7 +23,7 @@ type DesignItem = {
   used_by: number;
 };
 
-export type DesignStyleRow = DesignItem & { question_type: string };
+export type DesignStyleRow = DesignItem & { blueprint_id: string; blueprint: string };
 export type DesignRecipeRow = DesignItem & { form: string };
 
 export type CourseDesign = {
@@ -75,7 +75,7 @@ function ItemTable({
   ask,
 }: {
   kind: "style" | "recipe";
-  rows: (DesignItem & { label: string })[];
+  rows: (DesignItem & { label: string; code?: string })[];
   ask: Ask;
 }) {
   const [editing, setEditing] = useState<string | null>(null);
@@ -111,7 +111,14 @@ function ItemTable({
                 />
               ) : null}
             </td>
-            <td className="py-1.5 pr-2 text-muted-foreground">{row.label}</td>
+            <td className="py-1.5 pr-2 text-muted-foreground">
+              {row.label}
+              {row.code ? (
+                <span className="block font-mono text-[11px]" data-testid="style-blueprint-id">
+                  {row.code}
+                </span>
+              ) : null}
+            </td>
             <td className="py-1.5 text-right tabular-nums">{row.used_by}</td>
             {ask ? (
               <td className="whitespace-nowrap py-1 text-right">
@@ -272,7 +279,7 @@ export function DesignCard({
         {design.styles_ready ? (
           <ItemTable
             kind="style"
-            rows={design.styles.map((s) => ({ ...s, label: s.question_type }))}
+            rows={design.styles.map((s) => ({ ...s, label: s.blueprint, code: s.blueprint_id }))}
             ask={ask}
           />
         ) : (

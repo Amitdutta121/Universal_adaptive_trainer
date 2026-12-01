@@ -85,6 +85,21 @@ class JsonList(TypeDecorator[list]):
         return decoded if isinstance(decoded, list) else []
 
 
+class OptionalJsonList(TypeDecorator[list]):
+    """A JSON array that may be absent: ``None`` stays ``NULL`` and reads back as ``None``
+    (unlike :class:`JsonList`, where "not chosen" and "chose nothing" are both ``[]``)."""
+
+    impl = Text
+    cache_ok = True
+
+    def process_bind_param(self, value: list | None, dialect: Dialect) -> str | None:
+        return None if value is None else _dump(list(value))
+
+    def process_result_value(self, value: str | None, dialect: Dialect) -> list | None:
+        decoded = _decode(value, kind="JSON array")
+        return decoded if isinstance(decoded, list) else None
+
+
 class PydanticObject(TypeDecorator[BaseModel]):
     """A single validated Pydantic model. ``None`` when absent or invalid."""
 

@@ -12,7 +12,8 @@ subject, and calls one tool per step, each a function here:
   subtopics need them, and which ones every subtopic uses. The agent runs them side by side.
 
 Each plan is checked in code, not trusted: unknown ids are treated as new, a style must use a
-question type the app can mark and a recipe a renderer it has, unused items are dropped, and
+registered blueprint the course allows (ADR-086, ADR-077) and a recipe a renderer it has, unused
+items are dropped, and
 every subtopic ends with at least one style and one recipe. A reused item is shown under a name
 in this course's terms, with the name it was written under kept beside it.
 
@@ -32,16 +33,18 @@ from typing import Literal
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from app.assessment import catalog
+from app.assessment.blueprints import BLUEPRINTS_BY_ID
 from app.curriculum.capabilities import capabilities_text
 from app.curriculum.drafting import DraftBrief, draft_taxonomy
 from app.curriculum.taxonomy_schema import TaxonomyDocument
 from app.domain.enums import TutorialRenderer
 from app.errors import DomainRuleError, NotFoundError
 from app.llm.client import StructuredLLMClient, get_structured_client
-from app.styles.library import styles_for
+from app.styles.library import allowed_blueprint_ids, styles_for
 from app.subjects import SubjectProfile
+from app.tutorials.clips import course_has_video
 from app.tutorials.generator import course_recipes
+from app.tutorials.renderers import RENDERER_GUIDE
 
 #: How long a proposed design can be revised or approved.
 DESIGN_TTL_SECONDS = 4 * 60 * 60
@@ -56,11 +59,9 @@ MAX_RECIPES_PER_SUBTOPIC = 2
 class ExistingItem:
     id: str
     name: str
-    #: A question type id for a style, a renderer value for a recipe.
+    #: A blueprint id for a style, a renderer value for a recipe.
     kind: str
     summary: str
-    #: A style's figure kind (``none`` when its questions carry no figure); unused for recipes.
-    figure: str = "none"
 
 
 @dataclass(frozen=True)
@@ -69,20 +70,55 @@ class DesignCatalogue:
 
     styles: tuple[ExistingItem, ...] = ()
     recipes: tuple[ExistingItem, ...] = ()
+    #: Whether the course has a playable lecture video; without one no video_clip is offered.
+    has_video: bool = True
+    #: The blueprints a style may use: the course's, offerable in this install. ``None`` means
+    #: every offerable blueprint (a catalogue built without a course).
+    allowed_blueprints: tuple[str, ...] | None = None
+
+
+def _blueprints(catalogue: DesignCatalogue) -> list[str]:
+    """The blueprint ids a plan may use for this course, in catalog order."""
+    from app.assessment.blueprints import offerable_blueprints
+
+    offerable = [blueprint.id for blueprint in offerable_blueprints()]
+    if catalogue.allowed_blueprints is None:
+        return offerable
+    chosen = set(catalogue.allowed_blueprints)
+    return [blueprint_id for blueprint_id in offerable if blueprint_id in chosen]
+
+
+def _forms(catalogue: DesignCatalogue) -> list[TutorialRenderer]:
+    """The tutorial forms a plan may use for this course."""
+    return [
+        renderer
+        for renderer in TutorialRenderer
+        if catalogue.has_video or renderer is not TutorialRenderer.VIDEO_CLIP
+    ]
 
 
 def design_catalogue(session: Session, profile: SubjectProfile) -> DesignCatalogue:
-    offerable = {spec.id for spec in catalog.QUESTION_TYPES if catalog.is_offerable(spec.id)}
+    """The course's reusable styles and recipes, and its blueprints.
+
+    Only blueprint styles of an allowed blueprint can be reused: a legacy style (a question
+    type, no blueprint) is never offered, so every style a new design uses is a blueprint.
+    """
+    allowed = allowed_blueprint_ids(profile)
     styles = tuple(
-        ExistingItem(s.id, s.name, s.question_type.value, s.summary, s.figure)
+        ExistingItem(s.id, s.name, s.blueprint_id, s.summary)
         for s in styles_for(session, profile)
-        if s.question_type.value in offerable
+        if s.blueprint_id is not None and s.blueprint_id in allowed
     )
     recipes = tuple(
         ExistingItem(r.id, r.name, r.renderer.value, r.summary)
         for r in course_recipes(session, profile.storage_key, profile.course_id)
     )
-    return DesignCatalogue(styles=styles, recipes=recipes)
+    return DesignCatalogue(
+        styles=styles,
+        recipes=recipes,
+        has_video=course_has_video(session, profile.course_id),
+        allowed_blueprints=tuple(allowed),
+    )
 
 
 # -- The design ----------------------------------------------------------------------------------
@@ -96,12 +132,11 @@ class DesignStyle(BaseModel):
     name: str
     #: The reused style's own name, when it was written for another course.
     original_name: str | None = None
-    question_type: str
+    #: The registered blueprint (``app.assessment.blueprints``) its questions are.
+    blueprint_id: str
     #: What the student does and what it checks, in the course's terms. For a new style, the
     #: description it will be drafted from.
     summary: str
-    #: The figure each question shows (``app.assessment.catalog.FIGURE_KINDS``), or ``none``.
-    figure: str = "none"
 
 
 class DesignRecipe(BaseModel):
@@ -127,6 +162,10 @@ class CourseDesign(BaseModel):
     style_use: dict[str, list[str]] | None = None
     #: The same for recipe keys.
     recipe_use: dict[str, list[str]] | None = None
+    #: What the last style plan proposed but the checks left out, and why (replaced each run).
+    style_dropped: list[str] = Field(default_factory=list)
+    #: The same for the last recipe plan.
+    recipe_dropped: list[str] = Field(default_factory=list)
 
 
 def subtopic_keys(curriculum: TaxonomyDocument) -> list[tuple[str, str, str]]:
@@ -150,12 +189,10 @@ class _PlanStyle(BaseModel):
         description="Short name in this course's terms, as its instructor would say it, even "
         "for a reused style."
     )
-    question_type: str = Field(description="One question type id from the list given.")
-    summary: str = Field(description="One sentence: what the student does and what it checks.")
-    figure: str = Field(
-        default="none",
-        description="none, or one figure kind id from the list given: the figure each "
-        "question shows the student to read.",
+    blueprint_id: str = Field(description="One blueprint id from the list given.")
+    summary: str = Field(
+        description="One sentence: what the student does and what it checks, and what the "
+        "stimulus shows when the blueprint has one."
     )
 
 
@@ -211,16 +248,29 @@ Balance is the job:
 
 STYLE_SYSTEM = f"""\
 You plan how a course's subtopics are checked in an adaptive training app. A question style is a
-reusable way of asking about a subtopic, built on one question type.
+reusable way of asking about a subtopic, built on exactly one blueprint: a fixed pairing of what
+the student reads (none, code, diagram, chart, table or a drawn figure), how they answer, and how
+the answer is verified.
 {_SHARED}Size:
 - A typical course needs about 3 to 7 styles, a small one fewer. Every subtopic gets 1 to
   3, together reaching from easy recall to harder reasoning where the subtopic allows: what a
   student of this subject does (trace, compute, choose, predict, spot the error).
-Figures:
-- Give a style a figure only when the subtopics it serves are about something to look at: a
-  structure, a process or flow, states and transitions, a cycle, a dataset, a grid. The student
-  then reads the figure to answer. Subtopics about definitions, facts or terms need none.
-- Use only the figure kind ids given, and say in the summary what the figure shows.
+Choosing blueprints:
+- Prefer the blueprint whose verification proves the most. Programmatic blueprints compute
+  every key from fresh data with a program: choose them for a procedure or calculation that can
+  be re-run on new inputs (conversions, counts, a run of an algorithm on a generated input).
+  Choose a direct blueprint when one well-written question is the point (a concept, a design
+  choice, a misconception).
+- The stimulus follows the material: a table for rows of data, a trace, a lookup or a truth
+  table; a diagram for a structure, graph, tree, flow or states; a chart for numbers plotted
+  over categories or a trend; a drawn figure (svg) only for a plot or drawing that a diagram,
+  chart or table cannot show. Definitions, facts and terms need no stimulus.
+- For code: a code trace blueprint when the answer is what the program prints, since running
+  it proves the key; code analysis when the question is about behaviour, cost or design rather
+  than output. Only Python is run; other languages appear as pseudocode or concepts.
+- Select all that apply when several independent statements are true; order the steps when
+  the answer is the sequence of a procedure, algorithm or protocol.
+- Use only the blueprint ids listed, and say in the summary what the stimulus shows.
 """
 
 RECIPE_SYSTEM = f"""\
@@ -244,14 +294,19 @@ def _curriculum_lines(curriculum: TaxonomyDocument) -> str:
 
 
 def _existing(items: tuple[ExistingItem, ...]) -> str:
-    return (
-        "\n".join(
-            f"- {i.id} ({i.kind}{'' if i.figure == 'none' else ', figure: ' + i.figure}): "
-            f"{i.name}. {i.summary}"
-            for i in items
+    return "\n".join(f"- {i.id} ({i.kind}): {i.name}. {i.summary}" for i in items) or "(none)"
+
+
+def _blueprint_lines(allowed: list[str]) -> str:
+    """The blueprints a style may use, with when to use each and what is verified."""
+    lines = []
+    for blueprint_id in allowed:
+        bp = BLUEPRINTS_BY_ID[blueprint_id]
+        lines.append(
+            f"- {bp.id} [{bp.group}; {bp.stimulus} -> {bp.response}; {bp.mode}]: {bp.label}. "
+            f"Use for: {bp.when_to_use} Verified: {bp.verified_by}"
         )
-        or "(none)"
-    )
+    return "\n".join(lines)
 
 
 def _plan_prompt(
@@ -263,27 +318,20 @@ def _plan_prompt(
     change: str,
 ) -> str:
     parts = [
-        capabilities_text(figures=kind == "styles"),
+        capabilities_text(),
         f"# Course\n{brief.title}\n{brief.description}".strip(),
     ]
     if brief.audience.strip():
         parts.append(f"# Audience\n{brief.audience.strip()}")
     if kind == "styles":
-        types = "\n".join(
-            f"- {spec.id}: {spec.label} ({spec.widget})"
-            for spec in catalog.QUESTION_TYPES
-            if catalog.is_offerable(spec.id)
-        )
-        figures = "\n".join(
-            f"- {figure.id}: {figure.label}" for figure in catalog.built_figure_kinds()
-        )
         parts += [
-            f"# Question type ids\n{types}",
-            f"# Figure kind ids (or none)\n{figures}",
+            f"# Blueprint ids this course allows\n{_blueprint_lines(_blueprints(catalogue))}",
             f"# Existing styles (reuse by id when they fit)\n{_existing(catalogue.styles)}",
         ]
     else:
-        forms = "\n".join(f"- {renderer.value}" for renderer in TutorialRenderer)
+        forms = "\n".join(
+            f"- {renderer.value}: {RENDERER_GUIDE[renderer]}" for renderer in _forms(catalogue)
+        )
         parts += [
             f"# Tutorial form ids\n{forms}",
             f"# Existing recipes (reuse by id when they fit)\n{_existing(catalogue.recipes)}",
@@ -311,15 +359,58 @@ def _fill(chosen: dict[str, list[str]], keys: list[str]) -> dict[str, list[str]]
     return {subtopic: ks or [top] for subtopic, ks in chosen.items()}
 
 
+def _assign(
+    given: dict[str, list[str]],
+    curriculum: TaxonomyDocument,
+    names: dict[str, str],
+    limit: int,
+    noun: str,
+) -> tuple[dict[str, list[str]], set[str], list[str]]:
+    """Which kept items each subtopic uses, the items in use, and what was cut and why.
+
+    ``names`` maps the plan's kept keys to names. A subtopic keeps at most ``limit`` items in
+    the plan's order; one left with none gets the most used (:func:`_fill`).
+    """
+    cut: Counter[str] = Counter()
+    chosen: dict[str, list[str]] = {}
+    for key, _topic, _name in subtopic_keys(curriculum):
+        wanted = [k for k in dict.fromkeys(given.get(key, [])) if k in names]
+        chosen[key] = wanted[:limit]
+        cut.update(wanted[limit:])
+    chosen = _fill(chosen, list(names))
+    used = {k for ks in chosen.values() for k in ks}
+    notes = []
+    for key, name in names.items():
+        at_limit = (
+            f"{cut[key]} subtopic(s) that already had the limit of {limit} {noun}s"
+            if cut[key]
+            else ""
+        )
+        if key not in used:
+            why = f"cut from {at_limit}" if at_limit else "the plan gave it to no subtopic"
+            notes.append(f"{name}: not used by any subtopic ({why}), so it was left out.")
+        elif at_limit:
+            notes.append(f"{name}: kept, but left off {at_limit}.")
+    return chosen, used, notes
+
+
 def _valid_styles(
     raw: _StylePlan, curriculum: TaxonomyDocument, catalogue: DesignCatalogue
-) -> tuple[list[DesignStyle], dict[str, list[str]]]:
-    offerable = {spec.id for spec in catalog.QUESTION_TYPES if catalog.is_offerable(spec.id)}
+) -> tuple[list[DesignStyle], dict[str, list[str]], list[str]]:
+    """The plan's usable styles, which ones each subtopic uses, and what was dropped and why.
+
+    The blueprint boundary is enforced here, in code (ADR-077, ADR-086): a new style whose
+    ``blueprint_id`` is not registered, or not one the course allows, is dropped with a note.
+    """
+    allowed = _blueprints(catalogue)
     existing = {item.id: item for item in catalogue.styles}
     styles: dict[str, DesignStyle] = {}
+    dropped: list[str] = []
     for item in raw.styles:
         key = item.key.strip()
+        label = item.name.strip() or key or "A style"
         if not key or key in styles:
+            dropped.append(f"{label}: {'listed twice' if key else 'no key'}, so it was left out.")
             continue
         known = existing.get(item.existing_id or "")
         if known is not None:
@@ -327,41 +418,48 @@ def _valid_styles(
             styles[key] = DesignStyle(
                 key=key, existing_id=known.id, name=name,
                 original_name=known.name if name != known.name else None,
-                question_type=known.kind, summary=item.summary.strip() or known.summary,
-                figure=known.figure,
+                blueprint_id=known.kind, summary=item.summary.strip() or known.summary,
             )  # fmt: skip
-        elif item.question_type in offerable and item.name.strip():
+        elif not item.name.strip():
+            dropped.append(f"Style {key}: no name, so it was left out.")
+        elif (blueprint_id := item.blueprint_id.strip()) not in BLUEPRINTS_BY_ID:
+            dropped.append(
+                f"{label}: blueprint {item.blueprint_id!r} is not a registered blueprint "
+                f"(one of: {', '.join(allowed)}), so it was left out."
+            )
+        elif blueprint_id not in allowed:
+            dropped.append(
+                f"{label}: blueprint {blueprint_id!r} is not enabled for this course "
+                f"(one of: {', '.join(allowed)}), so it was left out."
+            )
+        else:
             styles[key] = DesignStyle(
-                key=key, name=item.name.strip(), question_type=item.question_type,
-                summary=item.summary.strip(), figure=_figure(item.figure),
+                key=key, name=item.name.strip(), blueprint_id=blueprint_id,
+                summary=item.summary.strip(),
             )  # fmt: skip
     if not styles:
         raise DomainRuleError("The plan had no usable question style. Ask for the design again.")
     given = {a.subtopic.strip(): a.styles for a in raw.assignments}
-    chosen = {
-        key: [k for k in dict.fromkeys(given.get(key, [])) if k in styles][:MAX_STYLES_PER_SUBTOPIC]
-        for key, _topic, _name in subtopic_keys(curriculum)
-    }
-    chosen = _fill(chosen, list(styles))
-    used = {k for ks in chosen.values() for k in ks}
-    return [s for k, s in styles.items() if k in used], chosen
-
-
-def _figure(raw: str) -> str:
-    """A planned style's figure kind; ``none`` when it names no kind that can be made today."""
-    kind = catalog.FIGURE_KINDS_BY_ID.get(raw.strip().lower())
-    return kind.id if kind is not None and kind.built else "none"
+    chosen, used, notes = _assign(
+        given, curriculum, {k: s.name for k, s in styles.items()}, MAX_STYLES_PER_SUBTOPIC,
+        "style",
+    )  # fmt: skip
+    return [s for k, s in styles.items() if k in used], chosen, dropped + notes
 
 
 def _valid_recipes(
     raw: _RecipePlan, curriculum: TaxonomyDocument, catalogue: DesignCatalogue
-) -> tuple[list[DesignRecipe], dict[str, list[str]]]:
-    forms = {renderer.value for renderer in TutorialRenderer}
+) -> tuple[list[DesignRecipe], dict[str, list[str]], list[str]]:
+    """The plan's usable recipes, which ones each subtopic uses, and what was dropped and why."""
+    forms = {renderer.value for renderer in _forms(catalogue)}
     existing = {item.id: item for item in catalogue.recipes}
     recipes: dict[str, DesignRecipe] = {}
+    dropped: list[str] = []
     for item in raw.recipes:
         key = item.key.strip()
+        label = item.name.strip() or key or "A recipe"
         if not key or key in recipes:
+            dropped.append(f"{label}: {'listed twice' if key else 'no key'}, so it was left out.")
             continue
         known = existing.get(item.existing_id or "")
         if known is not None:
@@ -371,22 +469,25 @@ def _valid_recipes(
                 original_name=known.name if name != known.name else None,
                 form=known.kind, summary=item.summary.strip() or known.summary,
             )  # fmt: skip
-        elif item.form in forms and item.name.strip():
+        elif not item.name.strip():
+            dropped.append(f"Recipe {key}: no name, so it was left out.")
+        elif item.form not in forms:
+            dropped.append(
+                f"{label}: form {item.form!r} is not one the app can render "
+                f"(one of: {', '.join(sorted(forms))}), so it was left out."
+            )
+        else:
             recipes[key] = DesignRecipe(
                 key=key, name=item.name.strip(), form=item.form, summary=item.summary.strip()
             )
     if not recipes:
         raise DomainRuleError("The plan had no usable tutorial recipe. Ask for the design again.")
     given = {a.subtopic.strip(): a.recipes for a in raw.assignments}
-    chosen = {
-        key: [k for k in dict.fromkeys(given.get(key, [])) if k in recipes][
-            :MAX_RECIPES_PER_SUBTOPIC
-        ]
-        for key, _topic, _name in subtopic_keys(curriculum)
-    }
-    chosen = _fill(chosen, list(recipes))
-    used = {k for ks in chosen.values() for k in ks}
-    return [r for k, r in recipes.items() if k in used], chosen
+    chosen, used, notes = _assign(
+        given, curriculum, {k: r.name for k, r in recipes.items()}, MAX_RECIPES_PER_SUBTOPIC,
+        "recipe",
+    )  # fmt: skip
+    return [r for k, r in recipes.items() if k in used], chosen, dropped + notes
 
 
 def _plan_styles(llm, brief, curriculum, catalogue, previous, change):
@@ -516,11 +617,11 @@ def suggest_styles(
     client: StructuredLLMClient | None = None,
 ) -> CourseDesign:
     """Plan (or re-plan, by ``change``) the design's question styles. One model call."""
-    styles, use = _plan_styles(
+    styles, use, dropped = _plan_styles(
         client or get_structured_client(), design.brief, design.curriculum, catalogue,
         design if design.styles else None, change,
     )  # fmt: skip
-    return _update(design, styles=styles, style_use=use)
+    return _update(design, styles=styles, style_use=use, style_dropped=dropped)
 
 
 def suggest_recipes(
@@ -531,11 +632,11 @@ def suggest_recipes(
     client: StructuredLLMClient | None = None,
 ) -> CourseDesign:
     """Plan (or re-plan, by ``change``) the design's tutorial recipes. One model call."""
-    recipes, use = _plan_recipes(
+    recipes, use, dropped = _plan_recipes(
         client or get_structured_client(), design.brief, design.curriculum, catalogue,
         design if design.recipes else None, change,
     )  # fmt: skip
-    return _update(design, recipes=recipes, recipe_use=use)
+    return _update(design, recipes=recipes, recipe_use=use, recipe_dropped=dropped)
 
 
 def require_complete(design: CourseDesign) -> None:

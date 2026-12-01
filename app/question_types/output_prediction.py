@@ -35,7 +35,10 @@ class OutputPrediction:
     instruction = (
         "Provide a short runnable code snippet and ask for its exact output. "
         "The stored answer is the output of a real run of that code. "
-        "Write code that runs to completion and prints the output the question asks about."
+        "Write code that runs to completion and prints the output the question asks about. "
+        "Every line it prints must follow from the code's own logic, so a student who traces "
+        "the code can predict it character for character: never print a hard-coded label, "
+        "judgment or list the student would have to guess."
     )
 
     def columns_from_draft(self, draft: OutputPredictionDraft) -> DraftColumns:

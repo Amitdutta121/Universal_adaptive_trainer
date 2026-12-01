@@ -2,9 +2,9 @@
 
 The professor approved the design as it was shown: the curriculum, and which styles and recipes
 each subtopic uses. Approving it saves the curriculum exactly as designed, drafts and saves each
-new recipe and each new question style from the name and summary the professor saw (one model
-call each, with the drafters' own repair retry), approves the design's recipes for the new
-curriculum, and saves a question setup from the design's style assignments with default cell
+new recipe and each new question style from the name, summary and blueprint the professor saw
+(one model call each, with the drafters' own repair retry), approves the design's recipes for the
+new curriculum, and saves a question setup from the design's style assignments with default cell
 targets. The first generation round starts in the background only when the course already has
 enough imported material to ground questions; a short syllabus alone is not enough. A draft that
 still fails its checks is reported, not saved; the rest of the design is saved.
@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session
 from app.course_design.design import CourseDesign, require_complete, subtopic_keys
 from app.curriculum import TaxonomyImportService
 from app.domain.enums import Difficulty
-from app.errors import AdaptiveTrainerError
+from app.errors import AdaptiveTrainerError, LLMRequestError
 from app.generation import rounds
 from app.jobs.queue import JobQueue
 from app.llm.client import StructuredLLMClient
@@ -132,11 +132,23 @@ def approve_design(
         if style.existing_id is not None:
             styles[style.key] = ApprovedItem(name=style.name, id=style.existing_id, new=False)
             continue
-        with session_factory() as session:
-            profile = profile_for_course_id(session, course_id)
-            draft = style_drafting.draft_style(
-                session, profile, style_client, _style_description(style)
+        try:
+            with session_factory() as session:
+                profile = profile_for_course_id(session, course_id)
+                draft = style_drafting.draft_style(
+                    session,
+                    profile,
+                    style_client,
+                    _style_description(style),
+                    blueprint_id=style.blueprint_id,
+                )
+        except LLMRequestError as exc:
+            # One style the provider could not draft is reported like a failed draft; the
+            # rest of the design is still saved.
+            styles[style.key] = ApprovedItem(
+                name=style.name, id=None, new=True, problem=exc.detail or exc.message
             )
+            continue
         problem = "; ".join(draft.problems) or None
         if problem is None and draft.style is None:
             problem = "the draft could not be read"
@@ -324,5 +336,4 @@ def _save_setup(
 
 
 def _style_description(style) -> str:
-    figure = "" if style.figure == "none" else f" Figure: {style.figure}."
-    return f"{style.name}: {style.summary} Question type: {style.question_type}.{figure}"
+    return f"{style.name}: {style.summary} Blueprint: {style.blueprint_id}."

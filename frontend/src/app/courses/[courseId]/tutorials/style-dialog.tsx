@@ -32,7 +32,7 @@ import {
   useTutorialSample,
 } from "@/lib/api/queries";
 import type { Schemas } from "@/lib/api/types";
-import { FORMAT_LABELS, humanize, LEVEL_LABELS } from "@/lib/tutorial-labels";
+import { FORMAT_LABELS, LEVEL_LABELS } from "@/lib/tutorial-labels";
 
 type Recipe = Schemas["TutorialRecipe"];
 type RecipeStats = Schemas["TutorialRecipeStatsOut"];
@@ -175,12 +175,11 @@ function StyleDetails({
 }) {
   return (
     <div className="space-y-6">
-      <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="grid gap-4 sm:grid-cols-3">
         <Fact label="Format">{FORMAT_LABELS[recipe.renderer]}</Fact>
         <Fact label="Guidance levels">
           {recipe.guidance_levels.map((level) => LEVEL_LABELS[level]).join(", ")}
         </Fact>
-        <Fact label="Teaches well">{recipe.fits.map(humanize).join(", ")}</Fact>
         <Fact label="Next answer right">
           {stats && stats.outcomes > 0 ? (
             <>

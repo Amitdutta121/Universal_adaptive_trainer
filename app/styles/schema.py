@@ -11,12 +11,14 @@ suggester can all import them.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, model_validator
 
 from app.domain.enums import Difficulty, QuestionType
 from app.figures.schema import ChartFigure, ComputedFigure, DiagramFigure, Figure
+from app.responses.base import ResponseKind
+from app.stimuli.schema import Stimulus
 
 #: Easy and medium stay at least one. Hard may be 0 when the lesson cannot support it.
 #: No cell asks for more than six.
@@ -84,6 +86,19 @@ class ExampleQuestion(BaseModel):
     #: on the card; CI runs them through the type's checks and grader (``app/styles/checks.py``).
     solution: str | None = None
     test_cases: list[ExampleTestCase] = Field(default_factory=list)
+    #: The answer key, for a type the fields above do not cover (numeric_response,
+    #: equation_response, and any later type): the fields a generated question of that type
+    #: stores besides ``prompt`` and ``explanation``, as its ``draft_model`` names them, e.g.
+    #: ``{"value": 4.43, "unit": "m/s", "calculation": "sqrt(2*9.80*1.00)"}``.
+    #: For a blueprint style (ADR-086) it is the whole response: the fields its
+    #: ``compose_draft_model`` adds besides ``prompt``, ``stimulus`` and ``explanation``.
+    answer_fields: dict[str, Any] = Field(default_factory=dict)
+    #: Blueprint styles: what the student reads beside the prompt (code, diagram, chart,
+    #: table), of the blueprint's stimulus kind. ``None`` for ``none``, and for ``svg`` (a
+    #: program draws it when questions are generated).
+    stimulus: Stimulus | None = None
+    #: Blueprint styles: why the answer is right. Falls back to ``answer`` when empty.
+    explanation: str = ""
     #: The book section (or kind of section) the example is grounded in.
     grounding: str = ""
     #: The figure the student reads, for a style with a diagram or chart figure (ADR-080).
@@ -107,7 +122,13 @@ class QuestionStyle(BaseModel):
     name: str
     #: One sentence on what the student does and what it checks.
     summary: str
-    question_type: QuestionType
+    #: The registered blueprint (``app.assessment.blueprints``) every question of this style
+    #: is (ADR-086). Set for every style a new course drafts; ``None`` for a legacy style,
+    #: which names ``question_type`` (and ``figure``) instead.
+    blueprint_id: str | None = None
+    #: Legacy styles name it; for a blueprint style it is worked out from the blueprint
+    #: (``compat_question_type``), so coverage cells and other rows keyed by type still work.
+    question_type: QuestionType | None = None
     #: The difficulties this style can be written at; never empty.
     difficulty_range: list[Difficulty] = Field(min_length=1)
     #: How the answer is checked, in plain words: "Runs the code and compares the output".
@@ -119,6 +140,39 @@ class QuestionStyle(BaseModel):
     figure: StyleFigure = "none"
     #: Exactly two examples, shown on the approve/skip card.
     examples: tuple[ExampleQuestion, ExampleQuestion]
+
+    @model_validator(mode="before")
+    @classmethod
+    def _type_from_blueprint(cls, data: Any) -> Any:
+        """A blueprint style's ``question_type`` is its blueprint's, whatever was given."""
+        if isinstance(data, dict) and data.get("blueprint_id"):
+            from app.assessment.blueprints import BLUEPRINTS_BY_ID, compat_question_type
+
+            blueprint = BLUEPRINTS_BY_ID.get(str(data["blueprint_id"]))
+            if blueprint is None:
+                raise ValueError(f"blueprint_id {data['blueprint_id']!r} is not registered")
+            data = {**data, "question_type": compat_question_type(blueprint).value}
+        return data
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def response_type(self) -> ResponseKind | None:
+        """How a question of this style is answered, so a style card picks the response's
+        review for its examples' answer keys. Output only: never written to a style file."""
+        from app.assessment.serving import response_type_of
+
+        return response_type_of(self.blueprint_id, self.question_type)
+
+    @model_validator(mode="after")
+    def _blueprint_or_type(self) -> QuestionStyle:
+        if self.blueprint_id is None and self.question_type is None:
+            raise ValueError("a style needs a blueprint_id (or a legacy question_type)")
+        if self.blueprint_id is not None and self.figure != "none":
+            raise ValueError(
+                "a blueprint style carries no figure: its blueprint's stimulus is what the "
+                "student reads"
+            )
+        return self
 
 
 class SubtopicStyleSuggestion(BaseModel):

@@ -137,6 +137,9 @@ class Question(BaseModel):
 
     kind: QuestionKind = QuestionKind.TESTABLE_PROGRAM
     question_type: QuestionType | None = None
+    #: The registered blueprint (ADR-086); ``None`` for a question written before blueprints,
+    #: which is validated and graded through ``question_type`` instead.
+    blueprint_id: str | None = None
     difficulty: Difficulty = Difficulty.EASY
     status: QuestionStatus = QuestionStatus.GENERATED
 

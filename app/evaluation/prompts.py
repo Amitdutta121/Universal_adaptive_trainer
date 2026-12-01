@@ -20,9 +20,12 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from app.domain.enums import JudgeMetricId, RejectionReason
+from app.figures.text import figure_as_text
+from app.stimuli import stimulus_as_text
 from app.subjects import PYTHON_PROFILE, SubjectProfile
 
-RUBRIC_VERSION = "question-metrics@2"
+#: @3: the Python difficulty bands name the audience (ADR-088).
+RUBRIC_VERSION = "question-metrics@3"
 
 #: Appended to the panel name of an evaluation of a question with a figure: its issues judge ran
 #: with :data:`FIGURE_ISSUE_GUIDE` added, so it is a different panel (ADR-035, ADR-080).
@@ -44,6 +47,8 @@ class JudgeContext:
     claimed_taxonomy: dict[str, object]
     requested_difficulty: str
     requested_question_type: str | None
+    #: Generatability only: the skill a round target must assess ("subtopic -- facet").
+    requested_target: str | None = None
 
 
 #: Issue codes about tests: they exist only for question types that run code.
@@ -148,6 +153,25 @@ def has_figure(content: Mapping[str, object] | None) -> bool:
     return content is not None and content.get("figure") is not None
 
 
+def judge_stimulus_fields(content: Mapping[str, object]) -> dict[str, object]:
+    """Question-artifact fields giving the stimulus (ADR-086) and a legacy figure as text,
+    with their raw specs moved out of ``content`` so each is shown once.
+
+    ``{}`` when the content has neither: the artifact keeps its raw ``content`` unchanged.
+    """
+    pictured = [key for key in ("stimulus", "figure") if content.get(key) is not None]
+    if not pictured:
+        return {}
+    fields: dict[str, object] = {
+        "content": {key: value for key, value in content.items() if key not in pictured}
+    }
+    if "stimulus" in pictured:
+        fields["stimulus"] = stimulus_as_text(content["stimulus"])
+    if "figure" in pictured:
+        fields["figure"] = figure_as_text(content["figure"])
+    return fields
+
+
 def with_figure_guide(system: str, *, figure: bool) -> str:
     """The issues judge's ``system`` with :data:`FIGURE_ISSUE_GUIDE`, when there is a figure."""
     return f"{system}\n\n{FIGURE_ISSUE_GUIDE}" if figure else system
@@ -242,11 +266,21 @@ def difficulty_bands(profile: SubjectProfile) -> str:
         hard = """  hard    Three or more taught ideas composed, or careful reasoning about an
           edge case or a subtle effect -- while still using only what the
           section teaches."""
-    return f"""  easy    One taught step, applied directly. The student recalls or applies a
+    bands = f"""  easy    One taught step, applied directly. The student recalls or applies a
           single idea from the section with no composition.
   medium  Two taught ideas combined, or one idea applied to an ordinary case the
           section did not show.
 {hard}"""
+    if not profile.audience:
+        return bands
+    return f"""{bands}
+
+Pitch every level at {profile.audience}.
+Hard is the top of what such a student can do right after this section, finished
+in a few minutes -- not a challenge for an experienced reader. No level needs
+rarely taught corner cases, internals the section does not explain, or ideas from
+later sections; where the section teaches a simplified model, that model is the
+right answer."""
 
 
 def _difficulty_system(profile: SubjectProfile) -> str:
@@ -379,6 +413,11 @@ def build_user_prompt(metric: JudgeMetricId, context: JudgeContext) -> str:
             payload = {
                 "requested_difficulty": context.requested_difficulty,
                 "requested_question_type": context.requested_question_type,
+                **(
+                    {"requested_target": context.requested_target}
+                    if context.requested_target
+                    else {}
+                ),
                 "source_sections": context.source_sections,
             }
     return json.dumps(payload, ensure_ascii=False)

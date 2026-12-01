@@ -11,6 +11,8 @@ the registry hands to :func:`build`.
 
 from __future__ import annotations
 
+import json
+import secrets
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any, cast
@@ -146,23 +148,151 @@ def _failure_evidence(index: int, result: RunResult, case: PythonTestCase) -> st
     return f"Test {index}: failed."
 
 
+#: Upper bound for one batched job; Piston rejects a request over its server cap (30 s).
+BATCH_TIMEOUT_CAP_S = 30.0
+
+#: Runs every case of a suite in one process, so heavy imports (numpy, scipy, sklearn...) are
+#: paid once, not once per case. Each case gets what a fresh run would: ``source + assert`` as
+#: ``__main__`` in new globals, its own stdin/stdout/stderr, ``SystemExit`` -> exit code,
+#: tracebacks without the runner's frame, and builtins restored afterwards. Only raw per-case
+#: output leaves the job; expected stdout stays on the host, so code cannot see what it must
+#: print. Results go to a copy of fd 1 taken before any case runs, behind a per-run nonce.
+_BATCH_RUNNER = r"""
+import builtins as _b, io as _io, json as _json, linecache as _lc, os as _os, sys as _sys
+import time as _time, types as _types
+_out = _os.fdopen(_os.dup(1), "w", encoding="utf-8")
+_CASES = _json.loads(%(cases)r)
+_PATH = _os.path.abspath(__file__)
+_saved_builtins = dict(_b.__dict__)
+_runner_main = _sys.modules["__main__"]
+
+
+class _Capture(_io.BytesIO):
+    def close(self):  # a dropped or closed TextIOWrapper must not discard what was captured
+        pass
+
+
+_results = []
+for _text, _stdin in _CASES:
+    # This file now holds the case's own program, as in a run of its own: tracebacks quote
+    # its lines (the interpreter reads them from disk) and open(__file__) returns it.
+    with open(_PATH, "w", encoding="utf-8") as _file:
+        _file.write(_text)
+    _lc.clearcache()
+    _o, _e = _Capture(), _Capture()
+    _sys.stdin = _io.TextIOWrapper(_io.BytesIO(_stdin.encode("utf-8")), encoding="utf-8")
+    # newline="\n": a real run's output reaches the host with "\n" line ends on every OS.
+    _sys.stdout = _io.TextIOWrapper(_o, encoding="utf-8", newline="\n", write_through=True)
+    _sys.stderr = _io.TextIOWrapper(_e, encoding="utf-8", newline="\n", write_through=True)
+    _sys.argv = [_PATH]
+    _main = _types.ModuleType("__main__")
+    _main.__file__ = _PATH
+    _main.__builtins__ = _b
+    _sys.modules["__main__"] = _main
+    _code = 0
+    _start = _time.perf_counter()
+    try:
+        exec(compile(_text, _PATH, "exec"), _main.__dict__)
+    except SystemExit as _x:
+        if _x.code is None:
+            _code = 0
+        elif isinstance(_x.code, int):
+            _code = _x.code
+        else:
+            print(_x.code, file=_sys.stderr)
+            _code = 1
+    except BaseException as _x:
+        # The interpreter's own display (not the traceback module, whose carets differ), without
+        # the runner's frame -- set on the exception, which is what the display reads. A compile
+        # error has no frame of the code (tb_next is None), exactly as a real run shows it.
+        _x = _x.with_traceback(_x.__traceback__.tb_next)
+        _sys.__excepthook__(type(_x), _x, _x.__traceback__)
+        _code = 1
+    _elapsed = _time.perf_counter() - _start
+    for _stream in (_sys.stdout, _sys.stderr):
+        try:
+            _stream.flush()
+        except Exception:
+            pass
+    _sys.stdin, _sys.stdout, _sys.stderr = _sys.__stdin__, _sys.__stdout__, _sys.__stderr__
+    _sys.modules["__main__"] = _runner_main
+    _b.__dict__.clear()
+    _b.__dict__.update(_saved_builtins)
+    _results.append([_o.getvalue().decode("utf-8", "replace"),
+                     _e.getvalue().decode("utf-8", "replace"), _code & 0xFF, _elapsed])
+_out.write(%(nonce)r + _json.dumps(_results) + "\n")
+_out.flush()
+"""
+
+
+def _run_batched(
+    executor: Executor, source: str, cases: list[PythonTestCase], timeout_s: float
+) -> list[RunResult] | None:
+    """One job for every case; ``None`` when its output cannot be trusted (caller falls back).
+
+    A case slower than ``timeout_s`` counts as timed out, as its own run would have. The job
+    itself is killed only for a case that never finishes (or kills the process, e.g.
+    ``os._exit``); that returns ``None`` and the per-case path decides each case.
+    """
+    nonce = f"@@batch-{secrets.token_hex(16)}@@"
+    payload = json.dumps([[source + "\n" + (case.assert_code or ""), case.stdin] for case in cases])
+    runner = _BATCH_RUNNER % {"cases": payload, "nonce": nonce}
+    budget = min(timeout_s * len(cases), BATCH_TIMEOUT_CAP_S)
+    result = run_python(executor, runner, "", budget)
+    if result.timed_out or result.exit_code != 0:
+        return None
+    marked = [line for line in result.stdout.splitlines() if line.startswith(nonce)]
+    if len(marked) != 1:
+        return None
+    try:
+        rows = json.loads(marked[0][len(nonce) :])
+    except ValueError:
+        return None
+    if not isinstance(rows, list) or len(rows) != len(cases):
+        return None
+    runs: list[RunResult] = []
+    for row in rows:
+        if not (
+            isinstance(row, list)
+            and len(row) == 4
+            and isinstance(row[0], str)
+            and isinstance(row[1], str)
+            and isinstance(row[2], int)
+            and isinstance(row[3], int | float)
+        ):
+            return None
+        stdout, stderr, code, elapsed = row
+        if elapsed > timeout_s:
+            runs.append(RunResult(stdout=stdout, stderr=stderr, exit_code=None, timed_out=True))
+        else:
+            runs.append(RunResult(stdout=stdout, stderr=stderr, exit_code=code, timed_out=False))
+    return runs
+
+
 def run_tests(
     executor: Executor, source: str, cases: list[PythonTestCase], timeout_s: float
 ) -> SuiteOutcome:
-    """Run ``source`` once per hybrid case (the one implementation; the app's checks use it too).
+    """Run ``source`` against every hybrid case (the one implementation; the app's checks too).
+
+    Several cases run in one job (:func:`_run_batched`) so imports are paid once; if that job
+    cannot be trusted, each case runs in its own job, exactly as a single case always does.
 
     Raises:
         ExecutorError: see :func:`run_python`.
     """
+    batched = _run_batched(executor, source, cases, timeout_s) if len(cases) > 1 else None
     tests: list[TestResult] = []
     results: list[RunResult] = []
     failures: list[str] = []
     passed_count = 0
     timed_out = False
     for index, case in enumerate(cases, start=1):
-        result = run_python(
-            executor, source + "\n" + (case.assert_code or ""), case.stdin, timeout_s
-        )
+        if batched is not None:
+            result = batched[index - 1]
+        else:
+            result = run_python(
+                executor, source + "\n" + (case.assert_code or ""), case.stdin, timeout_s
+            )
         results.append(result)
         timed_out = timed_out or result.timed_out
         passed = _case_passed(result, case)

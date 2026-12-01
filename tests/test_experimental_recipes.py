@@ -33,7 +33,6 @@ RECIPE = {
     "summary": "One everyday analogy for the idea, then where the analogy breaks.",
     "renderer": "markdown",
     "prompt": "Explain the subtopic with one everyday analogy, then say where it breaks.",
-    "fits": ["concept"],
     "guidance_levels": ["worked", "cue"],
     "inputs": ["subtopic", "chunks"],
     "checks": [],
@@ -101,7 +100,7 @@ def test_create_list_edit_delete_stays_in_its_course(client: TestClient, session
         ({"id": "py.analogy"}, "exp."),
         ({"renderer": "markdown", "tool": "python_trace"}, "renderer must be html"),
         ({"checks": ["trace_matches"]}, "trace_matches"),
-        ({"fits": []}, "fits"),
+        ({"guidance_levels": []}, "guidance_levels"),
     ],
 )
 def test_invalid_recipes_are_refused_with_the_reason(

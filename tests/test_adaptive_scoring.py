@@ -268,3 +268,37 @@ def test_a_question_with_no_type_cannot_be_scored() -> None:
     untyped = Question(id=1, prompt="A question.", question_type=None)
     with pytest.raises(DomainRuleError):
         score_answer(untyped, "anything")
+
+
+class TestChanceOfGuessing:
+    """ADR-099: the blind-guess rate of a question's format."""
+
+    @staticmethod
+    def _q(question_type: str, content: dict | None = None, blueprint_id: str | None = None):
+        from types import SimpleNamespace
+
+        return SimpleNamespace(
+            question_type=question_type, content=content or {}, blueprint_id=blueprint_id
+        )
+
+    def test_true_false_is_a_coin_flip(self) -> None:
+        from app.adaptive.scoring import chance_of_guessing
+
+        assert chance_of_guessing(self._q("true_false")) == 0.5
+
+    def test_multiple_choice_is_one_over_its_options(self) -> None:
+        from app.adaptive.scoring import chance_of_guessing
+
+        content = {"options": ["a", "b", "c", "d", "e"]}
+        assert chance_of_guessing(self._q("multiple_choice", content)) == 0.2
+
+    def test_written_answers_cannot_be_guessed(self) -> None:
+        from app.adaptive.scoring import chance_of_guessing
+
+        for kind in ("code_completion", "output_prediction", "parsons", "coding"):
+            assert chance_of_guessing(self._q(kind)) == 0.0
+
+    def test_an_unknown_format_is_none(self) -> None:
+        from app.adaptive.scoring import chance_of_guessing
+
+        assert chance_of_guessing(self._q("something_new")) is None

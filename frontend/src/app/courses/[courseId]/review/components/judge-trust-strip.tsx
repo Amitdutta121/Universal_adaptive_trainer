@@ -18,7 +18,7 @@ export function JudgeTrustStrip({ curriculumVersionId }: { curriculumVersionId: 
   if (styles.length === 0) return null;
   return (
     <ul
-      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+      className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-[11.5px]"
       data-testid="judge-trust-strip"
       title={`Each style skips review after ${stats.min_observations} reviews you agree with.`}
     >

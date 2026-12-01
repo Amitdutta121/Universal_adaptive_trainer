@@ -1,18 +1,20 @@
 "use client";
 
-import { ChartBlock } from "@/components/tutorial/chart-block";
-import { MermaidBlock } from "@/components/tutorial/mermaid-block";
-import type { QuestionFigure as Figure } from "@/lib/api/types";
-import { cn } from "@/lib/utils";
+import { StimulusRenderer } from "@/components/stimulus/stimulus-renderer";
+import type { QuestionFigure as Figure, Stimulus } from "@/lib/api/types";
 
-/** Where a computed figure's SVG is served (`app/web/routes/api/figures.py`). */
-export function figureSrc(file: string): string {
-  return `/api/figures/${file}`;
+export { figureSrc } from "@/components/stimulus/stimulus-renderer";
+
+/** A legacy figure (ADR-080) as the stimulus it is: a computed figure is a stored SVG. */
+export function figureAsStimulus(figure: Figure): Stimulus {
+  return figure.kind === "computed"
+    ? { kind: "svg", file: figure.file, alt: figure.alt, caption: figure.caption }
+    : figure;
 }
 
 /**
- * The figure of a question (ADR-080), under its prompt. Diagrams and charts reuse the tutorial
- * blocks; a computed SVG is shown through `<img>`, never inlined, so a script inside it cannot run.
+ * The figure of a question written before blueprints (ADR-080), under its prompt. Drawn by the
+ * stimulus renderer, so a legacy figure and a blueprint stimulus look the same.
  * `src` overrides where a computed figure is loaded from (the figure experiment's static files).
  */
 export function QuestionFigure({
@@ -24,26 +26,5 @@ export function QuestionFigure({
   src?: string;
   className?: string;
 }) {
-  const caption = figure.caption || undefined;
-  return (
-    <div className={cn("rounded-xl border border-border/60 bg-white p-4", className)}>
-      {figure.kind === "diagram" ? (
-        <MermaidBlock source={figure.source} caption={caption} alt={figure.alt} />
-      ) : figure.kind === "chart" ? (
-        <ChartBlock chart={figure.chart} caption={caption} alt={figure.alt} />
-      ) : (
-        <figure className="space-y-2">
-          {/* biome-ignore lint/performance/noImgElement: a generated SVG, not an optimisable photo */}
-          <img
-            src={src ?? figureSrc(figure.file)}
-            alt={figure.alt}
-            className="mx-auto block h-auto max-h-[22rem] w-auto max-w-full"
-          />
-          {caption ? (
-            <figcaption className="text-muted-foreground text-sm">{caption}</figcaption>
-          ) : null}
-        </figure>
-      )}
-    </div>
-  );
+  return <StimulusRenderer stimulus={figureAsStimulus(figure)} svgSrc={src} className={className} />;
 }

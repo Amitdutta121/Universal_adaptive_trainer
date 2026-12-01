@@ -15,7 +15,6 @@ from typing import Any
 import book_documents as docs
 import pytest
 from llm_fakes import MetricJudgeClient, SequencedDraftClient
-from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from test_figures_universal import SUBJECT_WORDS
 
@@ -29,7 +28,6 @@ from app.generation.schemas import MultipleChoiceDraft, response_model_for, with
 from app.generation.spec import build_question_spec
 from app.persistence.models import CourseRow, CurriculumVersionRow, SubtopicRow, TopicRow
 from app.styles import QuestionStyle
-from app.styles.drafting import FIGURE_SYSTEM, SYSTEM, StyleDraft, draft_style
 from app.subjects import profile_for
 
 DIAGRAM = {
@@ -174,7 +172,6 @@ def test_the_figure_prompt_text_names_no_subject() -> None:
         )
     ]
     texts = [
-        FIGURE_SYSTEM,
         *FIGURE_RULES,
         *(rule for rules in FIGURE_KIND_RULES.values() for rule in rules),
         *("\n".join(figure_rules(kind)) for kind in ("diagram", "chart", "computed")),
@@ -183,120 +180,6 @@ def test_the_figure_prompt_text_names_no_subject() -> None:
     ]
     assert figure_lines and all(modules not in text for text in programs)
     assert {text: _subject_words_in(text) for text in texts if _subject_words_in(text)} == {}
-
-
-# --- the style drafter -----------------------------------------------------------------------
-
-
-class DrafterClient:
-    """Answers the style drafter with a scripted draft and records what it was told."""
-
-    description = "fake/drafter"
-
-    def __init__(self, draft: StyleDraft) -> None:
-        self.draft = draft
-        self.calls: list[dict[str, str]] = []
-
-    def complete_structured(
-        self, *, system: str, prompt: str, response_model: type[BaseModel], **_: Any
-    ) -> BaseModel:
-        assert response_model is StyleDraft
-        self.calls.append({"system": system, "prompt": prompt})
-        return self.draft
-
-
-def _mcq_example(prompt: str, figure: dict | None) -> dict[str, Any]:
-    return {
-        "prompt": prompt,
-        "options": [{"text": "Stage B", "correct": True}, {"text": "Stage C"}],
-        "answer": "Stage B follows Stage A.",
-        **({"figure": figure} if figure else {}),
-    }
-
-
-def _draft(slug: str, figure: str, example_figure: dict | None, prompt: str) -> StyleDraft:
-    return StyleDraft.model_validate(
-        {
-            "slug": slug,
-            "name": "Read the figure",
-            "summary": "Read the figure and pick the right option.",
-            "question_type": "multiple_choice",
-            "difficulty_range": ["easy", "medium"],
-            "checked_by": "Compares the chosen option with the key",
-            "figure": figure,
-            "examples": [_mcq_example(prompt, example_figure)] * 2,
-        }
-    )
-
-
-@pytest.mark.parametrize(
-    ("subject", "name", "figure", "example_figure", "material"),
-    [
-        ("biology", "Cell biology", "diagram", DIAGRAM, "the stages of a cycle"),
-        ("custom", "Market data", "chart", CHART, "a small yearly dataset"),
-    ],
-)
-def test_the_drafter_makes_a_figure_style_for_structure_or_data_in_any_subject(
-    session: Session,
-    library: list[QuestionStyle],
-    subject: str,
-    name: str,
-    figure: str,
-    example_figure: dict,
-    material: str,
-) -> None:
-    env = figure_course(
-        session, subject=subject, name=name, question_types=["multiple_choice", "true_false"]
-    )
-    client = DrafterClient(_draft("read_it", figure, example_figure, "Which value is largest?"))
-
-    result = draft_style(session, env.profile, client, f"Ask students to read {material}.")
-
-    assert result.problems == []
-    assert result.style is not None and result.style.figure == figure
-    assert result.style.examples[0].figure is not None
-    assert result.style.examples[0].figure.kind == figure
-    (call,) = client.calls
-    # The same subject-neutral rules for every course, and the kinds it may choose from.
-    assert call["system"] == SYSTEM and FIGURE_SYSTEM in call["system"]
-    assert "Figure kinds: none; diagram (" in call["prompt"] and "chart (" in call["prompt"]
-    assert "computed (" in call["prompt"]
-
-
-def test_the_drafter_keeps_none_for_recall_and_refuses_a_figure_it_was_not_asked_for(
-    session: Session, library: list[QuestionStyle]
-) -> None:
-    env = figure_course(
-        session, subject="biology", name="Cell biology", question_types=["multiple_choice"]
-    )
-    plain = DrafterClient(_draft("define_it", "none", None, "Which term names the cell's store?"))
-
-    result = draft_style(session, env.profile, plain, "Ask students to recall a definition.")
-
-    assert result.problems == [] and result.style is not None
-    assert result.style.figure == "none"
-    assert result.style.examples[0].figure is None
-    assert "A style that asks to recall a definition, a fact or a term keeps\n`none`" in SYSTEM
-
-    mismatched = DrafterClient(_draft("define_it", "none", DIAGRAM, "Which term is this?"))
-    refused = draft_style(session, env.profile, mismatched, "Ask students to recall a term.")
-    assert any("examples carry none" in problem for problem in refused.problems)
-    assert len(mismatched.calls) == 2  # one repair, naming the problem
-    assert "examples carry none" in mismatched.calls[1]["prompt"]
-
-
-def test_a_diagram_style_example_must_be_drawable(
-    session: Session, library: list[QuestionStyle]
-) -> None:
-    env = figure_course(
-        session, subject="custom", name="Systems", question_types=["multiple_choice"]
-    )
-    broken = {**DIAGRAM, "source": "flowchart LR\n  A --> B\n  click A callback"}
-    client = DrafterClient(_draft("read_it", "diagram", broken, "Which stage follows A?"))
-
-    result = draft_style(session, env.profile, client, "Ask students to read a process.")
-
-    assert result.problems and all("figure" in problem for problem in result.problems)
 
 
 # --- generation of diagram and chart questions ------------------------------------------------

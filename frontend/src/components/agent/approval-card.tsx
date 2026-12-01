@@ -119,6 +119,8 @@ export function describeCall(call: PendingCall): { title: string; lines: string[
     }
     case "publish_set":
       return { title: "Publish the course", lines: [] };
+    case "publish_quiz":
+      return { title: "Publish the quiz", lines: ["Students see it on the course's quiz link."] };
     case "run_generation":
       return {
         title: "Start generating questions",

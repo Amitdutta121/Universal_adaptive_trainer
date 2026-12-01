@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { ReviewQuestionContent } from "@/app/courses/[courseId]/review/components/review-question-content";
 import type { QuestionDetail } from "@/lib/api/types";
 import {
   formatQuantity,
@@ -165,10 +166,9 @@ describe("numeric response reviews", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("shows the instructor value, unit, tolerance, accepted units and explanation", () => {
-    const { AuthoringReview } = ui();
+  it("shows the instructor the student's key, then accepted units and explanation", () => {
     render(
-      <AuthoringReview
+      <ReviewQuestionContent
         {...authoringProps({ ...CONTENT, accepted_units: ["m/s^2", "cm/s^2"], sig_figs: 3 }, [
           {
             name: "numeric_value_not_in_prompt",
@@ -181,9 +181,8 @@ describe("numeric response reviews", () => {
         ])}
       />,
     );
-    expect(screen.getByText("9.81")).toBeTruthy();
-    expect(screen.getByText("m/s^2")).toBeTruthy();
-    expect(screen.getByText("within 1%")).toBeTruthy();
+    expect(screen.getByText("Correct answer: 9.81 m/s^2")).toBeTruthy();
+    expect(screen.getByText("Accepted within 1%.")).toBeTruthy();
     expect(screen.getByText("m/s^2, cm/s^2")).toBeTruthy();
     expect(screen.getByText("at least 3")).toBeTruthy();
     expect(screen.getByText("answer not stated")).toBeTruthy();
