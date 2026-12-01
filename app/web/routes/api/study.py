@@ -93,7 +93,7 @@ def _set_cookie(response: Response, token: str) -> None:
         httponly=True,
         samesite="lax",
         # As the professor cookie: plain HTTP only in development (`app/auth/backend.py`).
-        secure=not get_settings().is_development,
+        secure=get_settings().secure_cookies,
         path="/",
     )
 

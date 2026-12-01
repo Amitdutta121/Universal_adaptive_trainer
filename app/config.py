@@ -247,6 +247,9 @@ class Settings(BaseSettings):
     #: (ADR-067). Set it true on an instance with open registration, where a stranger's
     #: account could otherwise repoint every role's base URL and key.
     model_settings_admin_only: bool = False
+    #: Unset: session cookies are ``Secure`` everywhere except development. Set false only
+    #: for a deployment served over plain HTTP (no TLS), where browsers drop Secure cookies.
+    cookie_secure: bool | None = None
 
     # -- Account email (app/auth/email.py, ADR-061) ---------------------------
     #: Off for now: a registered account is verified on creation and no verification link is
@@ -430,6 +433,13 @@ class Settings(BaseSettings):
     @property
     def is_development(self) -> bool:
         return self.environment is Environment.DEVELOPMENT
+
+    @property
+    def secure_cookies(self) -> bool:
+        """Whether session cookies carry ``Secure`` (``COOKIE_SECURE``, else off in development)."""
+        if self.cookie_secure is not None:
+            return self.cookie_secure
+        return not self.is_development
 
     @property
     def judge_batch_route(self) -> str:
