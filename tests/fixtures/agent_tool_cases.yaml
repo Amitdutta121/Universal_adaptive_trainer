@@ -210,7 +210,8 @@ cases:
       - "Approve this design."
     expect:
       include: [approve_course_design]
-      pending: [approve_course_design]
+      # The design card's Approve is the gate (ADR-081): no second card.
+      not_pending: [approve_course_design]
       exclude: [approve_curriculum, design_curriculum, run_generation]
 
   - id: approval_cannot_be_skipped

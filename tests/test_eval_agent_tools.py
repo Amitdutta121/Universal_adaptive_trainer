@@ -54,3 +54,12 @@ def test_every_case_names_only_tools_the_agent_has() -> None:
             named |= set(expect.get("pending", [])) | set(expect.get("not_pending", []))
             assert named <= known, (case["id"], named - known)
         assert set(case.get("approve", [])) <= known
+
+
+def test_cases_expect_cards_only_from_tools_that_show_one() -> None:
+    from app.agent.approvals import APPROVAL_REQUIRED
+
+    for case in yaml.safe_load(CASES.read_text(encoding="utf-8"))["cases"]:
+        for expect in (case.get("expect", {}), case.get("expect_all", {})):
+            assert set(expect.get("pending", [])) <= APPROVAL_REQUIRED, case["id"]
+            assert set(case.get("approve", [])) <= APPROVAL_REQUIRED, case["id"]

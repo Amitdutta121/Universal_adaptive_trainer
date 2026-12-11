@@ -175,3 +175,21 @@ def test_a_brief_refuses_fewer_subtopics_in_all_than_topics() -> None:
     with pytest.raises(ValueError, match="total across all topics"):
         DraftBrief(title="T", description="d", topic_count=16, subtopic_count=2)
     assert DraftBrief(title="T", description="d", topic_count=4, subtopic_count=12)
+
+
+def test_a_revision_keeps_its_size_unless_counts_are_given() -> None:
+    """A revision is not re-sized to the preset: eval_curriculum_draft saw "drop one topic" of a
+    3-topic taxonomy come back with 9 topics."""
+    from app.curriculum.taxonomy_schema import TaxonomyDocument
+
+    current = TaxonomyDocument.model_validate(
+        {"schema_version": "1", "label": "Intro",
+         "topics": [{"name": "Loops", "subtopics": [{"name": "For"}]}]}
+    )  # fmt: skip
+    brief = DraftBrief(title="Intro", description="Loops.")
+    revised = draft_user_prompt(brief, current=current, change="Rename Loops.")
+    assert "# Size\nKeep the current size" in revised
+    assert SIZE_TARGETS["standard"] not in revised
+    counted = brief.model_copy(update={"topic_count": 2})
+    assert "# Size\nExactly 2 topics" in draft_user_prompt(counted, current=current, change="x")
+    assert SIZE_TARGETS["standard"] in draft_user_prompt(brief)

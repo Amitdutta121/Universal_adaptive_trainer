@@ -1,0 +1,96 @@
+# Tutorial eval cases (scripts/eval_tutorials.py).
+#
+# Each case writes one block of `recipe` (recipes/intro_python/) at `level` (worked, faded or
+# cue) for `subtopic`, from the course `sections` listed (retrieval is pinned to them).
+# `expect.mentions`: patterns the block must contain (terms the sections teach);
+# `expect.excludes`: statements the sections refute, which a block must not make (not for the
+# misconception recipe, which states the wrong belief on purpose).
+# Patterns are case-insensitive regexes. Categories: one per recipe.
+
+course_file: eval_course_intro_python.yaml
+
+cases:
+  # -- misconception line (markdown) ---------------------------------------------------------
+  - id: range_misconception_worked
+    category: misconception_line
+    subtopic: for loops and range
+    recipe: py.misconception_line
+    level: worked
+    sections: [for_loops]
+    expect:
+      # The recipe states the wrong belief on purpose, so the check is that the correction is there.
+      mentions: ["range", "before|exclud|not includ|up to but|0, 1,? (and )?2"]
+
+  - id: print_vs_return_misconception_cue
+    category: misconception_line
+    subtopic: Return values
+    recipe: py.misconception_line
+    level: cue
+    sections: [return_values]
+    expect:
+      mentions: ["return", "print"]
+
+  - id: string_immutability_misconception_faded
+    category: misconception_line
+    subtopic: String methods
+    recipe: py.misconception_line
+    level: faded
+    sections: [string_methods]
+    expect:
+      mentions: ["immutable|new string|unchanged|does not change|doesn't change"]
+
+  - id: sort_returns_none_misconception
+    category: misconception_line
+    subtopic: List methods and mutation
+    recipe: py.misconception_line
+    level: worked
+    sections: [list_methods]
+    expect:
+      mentions: ["sort|append|extend|alias|same list"]
+
+  # -- topic flow (mermaid) ------------------------------------------------------------------
+  - id: elif_flow_worked
+    category: topic_flow
+    subtopic: "if, elif and else"
+    recipe: py.topic_flow
+    level: worked
+    sections: [if_statements]
+    expect:
+      mentions: ["flowchart", "elif", "else"]
+
+  - id: while_flow_faded
+    category: topic_flow
+    subtopic: while loops
+    recipe: py.topic_flow
+    level: faded
+    sections: [while_loops]
+    expect:
+      mentions: ["flowchart", "condition", "break|continue"]
+
+  - id: dict_iteration_flow_cue
+    category: topic_flow
+    subtopic: Iterating over dictionaries
+    recipe: py.topic_flow
+    level: cue
+    sections: [dict_iteration, dict_lookup]
+    expect:
+      mentions: ["flowchart", "items|keys|values"]
+
+  # -- code trace stepper (html, loaded in a browser) ----------------------------------------
+  - id: accumulator_stepper_worked
+    category: code_trace_stepper
+    subtopic: for loops and range
+    recipe: py.code_trace_stepper
+    level: worked
+    sections: [for_loops]
+    expect:
+      mentions: ["for "]
+
+  - id: scope_stepper_faded
+    category: code_trace_stepper
+    subtopic: Variable scope
+    recipe: py.code_trace_stepper
+    level: faded
+    sections: [variable_scope]
+    expect:
+      mentions: ["def "]

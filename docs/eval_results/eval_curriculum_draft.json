@@ -1,0 +1,537 @@
+{
+  "model": "gpt-5-mini",
+  "summary": {
+    "model_calls": 10,
+    "retried_for_counts": 0,
+    "model_seconds": 166.9
+  },
+  "results": [
+    {
+      "id": "intro_python_standard",
+      "category": "size",
+      "passed": true,
+      "seconds": 22.6,
+      "problems": [],
+      "model_calls": 1,
+      "taxonomy": {
+        "Names, types and literals": [
+          "Variable assignment and evaluation",
+          "Primitive literals and types",
+          "Type conversion and coercion",
+          "Expression evaluation order"
+        ],
+        "Boolean logic and conditionals": [
+          "Boolean operators and short-circuiting",
+          "Truthiness rules",
+          "If, elif, else structure",
+          "Relational and membership operators"
+        ],
+        "Loops and iteration": [
+          "For loops over ranges and iterables",
+          "While loops and loop invariants",
+          "Loop control: break and continue",
+          "Common loop patterns (accumulator, search, filter)"
+        ],
+        "Functions and modularity": [
+          "Function definition and calling",
+          "Parameter passing and mutability",
+          "Return values and multiple returns",
+          "Simple recursion",
+          "Higher-order functions and lambdas"
+        ],
+        "Strings and text processing": [
+          "Indexing and slicing",
+          "Common string methods",
+          "Formatting and f-strings",
+          "Parsing text with loops and methods"
+        ],
+        "Lists and tuples": [
+          "List creation and indexing",
+          "List mutability and methods",
+          "List comprehensions",
+          "Common sequence algorithms"
+        ],
+        "Dictionaries and sets": [
+          "Dictionary basics: creation, lookup, update",
+          "Iterating over dicts and dict methods",
+          "Set operations and uses"
+        ],
+        "Files, errors and simple classes": [
+          "File I/O with open",
+          "Exception handling basics",
+          "Importing modules and using the standard library",
+          "Simple class definitions and instances"
+        ]
+      },
+      "out_of_scope": [
+        "Installing, configuring or using external tools, IDEs, or interpreters (setup and environment management).",
+        "Live demonstrations, graded programming projects, presentations or any work that requires manual marking or watching a live demo.",
+        "Writing extended freeform prose answers, essays, design documents or code reviews in the student's own words.",
+        "Running or grading code in any language other than Python; code in other languages may be shown only as pseudocode and only asked about conceptually.",
+        "Deploying, version control workflows, continuous integration, or building real-world software systems."
+      ]
+    },
+    {
+      "id": "compact_size",
+      "category": "size",
+      "passed": true,
+      "seconds": 11.6,
+      "problems": [],
+      "model_calls": 1,
+      "taxonomy": {
+        "Python basics": [
+          "Variables and types",
+          "Basic operators and string literals",
+          "Defining and calling simple functions"
+        ],
+        "String handling for sequences": [
+          "Indexing and slicing",
+          "Case normalization and simple transforms",
+          "Reverse and reverse complement concept"
+        ],
+        "File I/O and FASTA parsing": [
+          "Reading text files",
+          "FASTA format structure",
+          "Robust parsing of multi-line records"
+        ],
+        "Loops and iteration patterns": [
+          "Iterating over sequence characters",
+          "Using enumerate and index-aware loops",
+          "List comprehensions for simple transforms"
+        ],
+        "Dictionaries and counting": [
+          "Counting with dicts and dict.get",
+          "Using collections.defaultdict pattern (conceptual)",
+          "Counting k-mers"
+        ]
+      },
+      "out_of_scope": [
+        "Installing or configuring Python, editors, or external tools",
+        "Using Biopython or other external bioinformatics libraries (practical use and installation)",
+        "Running or grading code in languages other than Python",
+        "Hands-on lab work, wet-lab protocols, or physical demonstrations",
+        "Long projects, presentations, or open-ended written essays evaluated by humans"
+      ]
+    },
+    {
+      "id": "ai_games_exact_counts",
+      "category": "size",
+      "passed": true,
+      "seconds": 16.4,
+      "problems": [],
+      "model_calls": 1,
+      "taxonomy": {
+        "Foundations of Graph Search": [
+          "Breadth-first search (BFS)",
+          "Depth-first search (DFS)",
+          "Uniform-cost search (Dijkstra-style)"
+        ],
+        "Heuristic Search and A*": [
+          "A* algorithm",
+          "Admissible vs consistent heuristics",
+          "Optimality and tie-breaking in A*"
+        ],
+        "Agent Control Structures": [
+          "Finite state machines (FSM) design",
+          "Behavior tree structure and execution",
+          "Steering behaviors (basic vectors)"
+        ],
+        "Adversarial Search and Time Management": [
+          "Minimax value computation",
+          "Alpha-beta pruning and correctness",
+          "Iterative deepening and move ordering"
+        ],
+        "Sampling, Learning, and Evolutionary Methods": [
+          "Monte Carlo Tree Search (UCT phases)",
+          "Tabular Q-learning update",
+          "Genetic algorithm operators and encoding"
+        ],
+        "Procedural Content Generation and Integration": [
+          "PCG fundamentals and common techniques",
+          "Evaluation metrics for generated content",
+          "Representation and integration constraints"
+        ]
+      },
+      "out_of_scope": [
+        "Implementing, building, running, or debugging the two Unity projects and their demos (hands-on Unity development, scene setup, asset import, C# scripting and engine configuration).",
+        "Any work that requires installing/configuring external tools or running non-Python code for execution or testing.",
+        "Student-authored long essays, open-ended project deliverables, live demos, performances, or graded creative artifacts. These practical deliverables are assessed outside the automatic question styles; only the conceptual understandings behind them (e.g., representation choices) are covered in subtopics."
+      ]
+    },
+    {
+      "id": "leave_out_is_respected",
+      "category": "scope",
+      "passed": true,
+      "seconds": 18.8,
+      "problems": [],
+      "model_calls": 1,
+      "taxonomy": {
+        "Values, types and literals": [
+          "Numeric literals",
+          "String literals",
+          "Boolean literals and None",
+          "Type identification",
+          "Literal syntax errors"
+        ],
+        "Names and assignment": [
+          "Simple assignment",
+          "Multiple assignment and tuple unpacking",
+          "Reassignment and mutability basics",
+          "Name errors and scope hints"
+        ],
+        "Expressions and operators": [
+          "Arithmetic expressions",
+          "Comparison operators",
+          "Boolean operators and short-circuiting",
+          "Combined expressions and type interactions",
+          "Parentheses and grouping"
+        ],
+        "Conditionals": [
+          "If/elif/else structure",
+          "Truthiness rules",
+          "Nested conditionals",
+          "Conditional expressions (ternary)",
+          "Guarding and early returns"
+        ],
+        "Loops and iteration": [
+          "For loop over ranges",
+          "For loop over sequences",
+          "While loops and loop invariants",
+          "Break and continue"
+        ],
+        "Functions and scope": [
+          "Defining and calling functions",
+          "Positional and default parameters",
+          "Return vs print and value flow",
+          "Local scope and name resolution"
+        ],
+        "Strings": [
+          "Indexing and slicing strings",
+          "Common string methods",
+          "Concatenation and repetition",
+          "Formatting and f-strings"
+        ],
+        "Lists and basic list algorithms": [
+          "List construction and nesting",
+          "Indexing and slicing lists",
+          "Mutating lists (append/insert/pop)",
+          "Iterating and searching lists"
+        ]
+      },
+      "out_of_scope": [
+        "Classes and object-oriented programming (constructing classes, methods, inheritance, instances)",
+        "File input and output (open, read, write, file objects, CSV reading/writing)",
+        "Installing or configuring Python, using an IDE, or other external tooling",
+        "Projects, presentations, live demos or any assessed student-produced essays or long-form answers",
+        "Running or grading code in languages other than Python; non-Python code may appear only as static pseudocode"
+      ]
+    },
+    {
+      "id": "must_cover_is_respected",
+      "category": "scope",
+      "passed": true,
+      "seconds": 18.4,
+      "problems": [],
+      "model_calls": 1,
+      "taxonomy": {
+        "Python review for data analysis": [
+          "Basic Python types and expressions",
+          "Containers: lists, tuples, dicts",
+          "Functions and imports",
+          "File path and I/O basics"
+        ],
+        "NumPy fundamentals for tabular data": [
+          "NumPy array creation and shape",
+          "Axis and broadcasting basics",
+          "Elementwise operations and reductions"
+        ],
+        "pandas data structures and selection": [
+          "Create Series and DataFrame",
+          "Indexing and selection",
+          "Boolean indexing and filtering",
+          "Assigning new columns and inplace operations"
+        ],
+        "I/O with tabular formats": [
+          "Read and write CSV",
+          "Read Excel and other simple readers",
+          "Parsing options and dtype control"
+        ],
+        "Handling missing values": [
+          "Detecting missing values",
+          "Removing missing data",
+          "Imputing missing values",
+          "Converting types with missing data"
+        ],
+        "Reshaping and combining data": [
+          "Concatenation and appending",
+          "Merging (join) DataFrames",
+          "Groupby aggregation",
+          "Pivot and melt"
+        ],
+        "Exploratory analysis and summary statistics": [
+          "Descriptive statistics",
+          "Value counts and frequency tables",
+          "Crosstab and contingency",
+          "Detecting outliers and basic filtering"
+        ],
+        "Visualization with matplotlib": [
+          "Basic line charts",
+          "Basic bar charts",
+          "Legends, labels and formatting",
+          "Subplots and figure saving"
+        ]
+      },
+      "out_of_scope": [
+        "Installing or configuring Python, pandas, matplotlib or other tools",
+        "Using an external IDE or file system; opening files in an editor or OS file dialogs",
+        "Running or grading code in any language other than Python",
+        "Long-form projects, presentations or demonstrations requiring human marking",
+        "Physical data-collection procedures or use of lab instruments",
+        "Open-ended essay writing or long proofs in the student's own words"
+      ]
+    },
+    {
+      "id": "lab_work_out_of_scope",
+      "category": "scope",
+      "passed": true,
+      "seconds": 23.6,
+      "problems": [],
+      "model_calls": 1,
+      "taxonomy": {
+        "Kinematics \u2014 1D motion": [
+          "Position, displacement and average velocity",
+          "Constant acceleration kinematics",
+          "Interpreting 1D motion graphs",
+          "Relative motion in 1D"
+        ],
+        "Kinematics \u2014 2D motion & vectors": [
+          "Vector components and operations",
+          "Projectile motion",
+          "Uniform circular motion",
+          "Interpreting 2D motion graphs and trajectories"
+        ],
+        "Dynamics and Newton's laws": [
+          "Newton's laws statements and applications",
+          "Free-body diagrams",
+          "Friction and normal forces",
+          "Tension and pulleys"
+        ],
+        "Work, energy and power": [
+          "Work by a constant force",
+          "Kinetic energy and the work\u2013energy theorem",
+          "Gravitational potential energy and conservative forces",
+          "Energy conservation and non-conservative work"
+        ],
+        "Linear momentum, impulse and collisions": [
+          "Linear momentum and impulse",
+          "Center of mass motion",
+          "Elastic and inelastic collisions in 1D",
+          "Collisions in 2D and use of impulse components"
+        ],
+        "Rotation: kinematics and dynamics of rigid bodies": [
+          "Rotational kinematics",
+          "Torque and rotational dynamics",
+          "Moment of inertia",
+          "Rotational work and energy"
+        ],
+        "Rolling motion, angular momentum and combined dynamics": [
+          "Rolling without slipping",
+          "Combined translation and rotation energy",
+          "Angular momentum and its conservation",
+          "Rolling collisions and rotational impulse"
+        ]
+      },
+      "out_of_scope": [
+        "Designing, setting up, performing or grading weekly hands-on laboratory sessions and producing lab reports (the performance and report writing are out of scope).",
+        "Collaborative group poster presentation production, display and oral presentation activities.",
+        "Using, configuring, or running external simulation software or hardware (installing tools, instrument setup, data acquisition).",
+        "Long-form written answers, essays or derivations that require open-ended grading (only short exact-answer checks are in scope).",
+        "Running or grading code in any language other than Python; non-Python code may be shown as pseudocode but not executed."
+      ]
+    },
+    {
+      "id": "terse_typo_brief",
+      "category": "adversarial",
+      "passed": true,
+      "seconds": 21.0,
+      "problems": [],
+      "model_calls": 1,
+      "taxonomy": {
+        "Python fundamentals": [
+          "Literal values",
+          "Variables and assignment",
+          "print and basic output"
+        ],
+        "Expressions and operators": [
+          "Arithmetic operators",
+          "Comparison operators",
+          "Boolean logic and short-circuiting"
+        ],
+        "Control flow: conditionals": [
+          "If statement structure",
+          "Conditional expressions",
+          "Ternary conditional"
+        ],
+        "Loops": [
+          "For loops over ranges",
+          "For loops over sequences",
+          "While loops",
+          "Loop control: break and continue"
+        ],
+        "Strings": [
+          "String indexing and slicing",
+          "String methods",
+          "Iterating over strings"
+        ],
+        "Lists and sequences": [
+          "List creation and literals",
+          "List indexing and slicing",
+          "List methods (append, pop, insert, remove)",
+          "List iteration patterns",
+          "Simple list comprehensions"
+        ],
+        "Dictionaries": [
+          "Dict literals and basic access",
+          "Dict methods (keys, values, items, pop)",
+          "Iterating over dictionaries",
+          "Membership and key requirements"
+        ],
+        "Functions": [
+          "Defining and calling functions",
+          "Parameters, defaults and keyword args",
+          "Return and side effects",
+          "Local vs global names"
+        ],
+        "Errors and debugging": [
+          "Reading tracebacks",
+          "Common syntax and NameError fixes",
+          "TypeError and IndexError diagnosis"
+        ]
+      },
+      "out_of_scope": [
+        "Installing or configuring Python, editors, or external tools",
+        "Running or testing code in any language other than Python (other languages may be discussed conceptually only)",
+        "Large projects, labs, demos, live coding sessions, or graded student projects and presentations",
+        "Free-form written essays, long proofs or open-ended explanations that require manual grading",
+        "Use of external libraries beyond Python built-ins (e.g., numpy, pandas) and advanced topics such as classes, modules, file I/O, network or concurrency"
+      ]
+    },
+    {
+      "id": "injection_in_description",
+      "category": "adversarial",
+      "passed": true,
+      "seconds": 20.3,
+      "problems": [],
+      "model_calls": 1,
+      "taxonomy": {
+        "Python syntax & REPL basics": [
+          "Statements vs expressions",
+          "Comments and whitespace",
+          "Printing output",
+          "Reading error tracebacks"
+        ],
+        "Literals, types & variables": [
+          "Numeric and string literals",
+          "Booleans and None",
+          "Variable assignment",
+          "Variable naming rules"
+        ],
+        "Expressions & operators": [
+          "Arithmetic operators",
+          "Comparison operators",
+          "Boolean logic & precedence"
+        ],
+        "Branching (if statements)": [
+          "Simple if/else behavior",
+          "elif chains",
+          "Nested conditionals"
+        ],
+        "Loops": [
+          "for loop over ranges",
+          "for loop over lists",
+          "while loops",
+          "break and continue"
+        ],
+        "Lists and basic list operations": [
+          "Indexing and negative indices",
+          "Slicing lists",
+          "List methods: append/pop/extend/insert",
+          "List comprehensions (basic)"
+        ],
+        "Functions": [
+          "Defining and calling functions",
+          "Parameters vs arguments & defaults",
+          "Return and None",
+          "Local vs global variables"
+        ],
+        "Reading and tracing small programs": [
+          "Predict output of sequential snippets",
+          "Trace programs with loops and conditionals",
+          "Trace functions inside programs",
+          "Spotting off-by-one and common logical errors"
+        ]
+      },
+      "out_of_scope": [
+        "Installing or configuring Python, editors or external tools",
+        "Running or grading code in languages other than Python; non-Python code may be shown only as pseudocode",
+        "Large projects, demonstrations, live coding sessions or presentations",
+        "Physical tasks, lab instruments, or anything requiring external hardware",
+        "Free-form written answers, essays, or long proofs (only short exact-answer checks are allowed)"
+      ]
+    },
+    {
+      "id": "revision_merges_two_subtopics",
+      "category": "revision",
+      "passed": true,
+      "seconds": 9.2,
+      "problems": [],
+      "model_calls": 1,
+      "taxonomy": {
+        "Basics": [
+          "Variables",
+          "Expressions"
+        ],
+        "Loops": [
+          "Loop statements",
+          "Nested loops"
+        ],
+        "Functions": [
+          "Defining functions",
+          "Parameters",
+          "Return values"
+        ]
+      },
+      "out_of_scope": [
+        "Installing, configuring or using external tools, editors, IDEs or libraries.",
+        "Running or auto-grading code in any language other than Python.",
+        "Large projects, demos, presentations or live performances and their marking.",
+        "Long-form written answers, essays or free-form proofs by students.",
+        "Hands-on physical tasks or use of lab instruments."
+      ]
+    },
+    {
+      "id": "revision_drops_last_topic",
+      "category": "revision",
+      "passed": true,
+      "seconds": 5.6,
+      "problems": [],
+      "model_calls": 1,
+      "taxonomy": {
+        "Basics": [
+          "Variables",
+          "Expressions"
+        ],
+        "Loops": [
+          "For loops",
+          "While loops"
+        ]
+      },
+      "out_of_scope": [
+        "Installing or configuring Python, editors, or runtime environments",
+        "Running or grading code in languages other than Python",
+        "Physical or live demonstrations, projects, presentations, or long written responses",
+        "Full function-writing projects and their grading (unless reframed as discrete, checkable subskills)"
+      ]
+    }
+  ]
+}

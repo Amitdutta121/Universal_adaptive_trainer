@@ -110,6 +110,10 @@ pnpm vitest run
 Tests that call a real model are skipped by default because they cost money. Run them with
 `pytest -m integration`.
 
+Each LLM component (curriculum drafting, question generation, the judges, tutorials and the
+course-setup agent) has its own eval against fixed cases; methods, latest results and the
+failures they found are in [docs/EVALS.md](docs/EVALS.md).
+
 ## Built with
 
 FastAPI, SQLAlchemy and Alembic on the backend; Next.js, React, TanStack Query and Tailwind on

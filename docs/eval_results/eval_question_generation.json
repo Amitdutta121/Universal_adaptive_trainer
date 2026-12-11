@@ -1,0 +1,373 @@
+{
+  "generation_model": "gpt-5-mini",
+  "judges_model": "gpt-5-mini",
+  "judge_metrics": [
+    "difficulty",
+    "subtopic"
+  ],
+  "summary": {
+    "yield": "14/14",
+    "validation_pass_rate": 1.0,
+    "first_attempt_usable_rate": 0.929,
+    "mean_attempts": 1.07,
+    "gold_subtopic_accuracy": 0.857,
+    "judge_gates": {
+      "approved": 10,
+      "needs_review": 4
+    },
+    "mean_model_calls": 3.1
+  },
+  "results": [
+    {
+      "id": "arithmetic_mc_easy",
+      "category": "multiple_choice",
+      "passed": true,
+      "seconds": 11.3,
+      "problems": [],
+      "model_calls": 3,
+      "gold_subtopic_hit": true,
+      "stored": true,
+      "validation_passed": true,
+      "failed_checks": [],
+      "attempts": 1,
+      "first_attempt_usable": true,
+      "topic_id": 1,
+      "subtopic_ids": [
+        2
+      ],
+      "gate": "approved",
+      "metrics": {
+        "subtopic": true,
+        "difficulty": true
+      },
+      "prompt": "What is the value of the expression `-7 // 2` in Python?"
+    },
+    {
+      "id": "if_elif_mc_medium",
+      "category": "multiple_choice",
+      "passed": true,
+      "seconds": 13.7,
+      "problems": [],
+      "model_calls": 3,
+      "gold_subtopic_hit": true,
+      "stored": true,
+      "validation_passed": true,
+      "failed_checks": [],
+      "attempts": 1,
+      "first_attempt_usable": true,
+      "topic_id": 2,
+      "subtopic_ids": [
+        3,
+        4
+      ],
+      "gate": "approved",
+      "metrics": {
+        "subtopic": true,
+        "difficulty": true
+      },
+      "prompt": "Consider the following code:\n\n```python\nscore = 85\nextra = False\n\nif score >= 90:\n    print(\"A\")\nelif score >= 80 and extra:\n    print(\"B\")\nelif score >= 80:\n    print(\"C\")\nelse:\n    print(\"F\")\n```\n\nWhat does this code print? Provide the single printed line."
+    },
+    {
+      "id": "scope_mc_hard",
+      "category": "multiple_choice",
+      "passed": true,
+      "seconds": 22.1,
+      "problems": [],
+      "model_calls": 3,
+      "gold_subtopic_hit": true,
+      "stored": true,
+      "validation_passed": true,
+      "failed_checks": [],
+      "attempts": 1,
+      "first_attempt_usable": true,
+      "topic_id": 4,
+      "subtopic_ids": [
+        7,
+        8,
+        9
+      ],
+      "gate": "approved",
+      "metrics": {
+        "subtopic": true,
+        "difficulty": true
+      },
+      "prompt": "Consider this program; what does it print and what is the value of `x` after running it?\n\n```python\nnums = [1, 2, 3, 4]\n\ndef foo(nums):\n    nums = nums[1:3]\n    print(\"inside\", nums)\n    return\n    nums.append(99)\n\ndef bar():\n    print(nums)\n    nums.append(0)\n\nbar()\nx = foo(nums)\nprint(\"after foo:\", nums)\nprint(\"x is\", x)\n```\n\nState the exact printed lines in order and the final value of `x`."
+    },
+    {
+      "id": "dict_lookup_mc_medium",
+      "category": "multiple_choice",
+      "passed": true,
+      "seconds": 10.2,
+      "problems": [],
+      "model_calls": 3,
+      "gold_subtopic_hit": true,
+      "stored": true,
+      "validation_passed": true,
+      "failed_checks": [],
+      "attempts": 1,
+      "first_attempt_usable": true,
+      "topic_id": 6,
+      "subtopic_ids": [
+        12,
+        13
+      ],
+      "gate": "approved",
+      "metrics": {
+        "subtopic": true,
+        "difficulty": true
+      },
+      "prompt": "Consider this code:\n\n```python\nwords = [\"apple\", \"banana\", \"apple\", \"cherry\"]\ncounts = {}\nfor w in words:\n    counts[w] = counts.get(w, 0) + 1\n\nfor k in counts:\n    if k == \"banana\":\n        counts[\"date\"] = 1\nprint(\"done\")\n```\n\nWhat happens when this program runs? Print statements and exceptions are as in standard CPython."
+    },
+    {
+      "id": "booleans_tf_easy",
+      "category": "true_false",
+      "passed": false,
+      "seconds": 7.9,
+      "problems": [
+        "subtopics [4] miss gold 'Boolean expressions'"
+      ],
+      "model_calls": 3,
+      "gold_subtopic_hit": false,
+      "stored": true,
+      "validation_passed": true,
+      "failed_checks": [],
+      "attempts": 1,
+      "first_attempt_usable": true,
+      "topic_id": 2,
+      "subtopic_ids": [
+        4
+      ],
+      "gate": "approved",
+      "metrics": {
+        "subtopic": true,
+        "difficulty": true
+      },
+      "prompt": "In an `if`/`elif`/`else` chain, at most one branch's indented block can run when the chain is evaluated."
+    },
+    {
+      "id": "strings_tf_medium",
+      "category": "true_false",
+      "passed": true,
+      "seconds": 11.2,
+      "problems": [],
+      "model_calls": 3,
+      "gold_subtopic_hit": true,
+      "stored": true,
+      "validation_passed": true,
+      "failed_checks": [],
+      "attempts": 1,
+      "first_attempt_usable": true,
+      "topic_id": 7,
+      "subtopic_ids": [
+        14
+      ],
+      "gate": "approved",
+      "metrics": {
+        "subtopic": true,
+        "difficulty": true
+      },
+      "prompt": "True or False: If `s` is a string that contains no `'a'` characters, then `s.replace('a', 'b').split()` produces the same list of words as `s.split()`."
+    },
+    {
+      "id": "for_range_output_easy",
+      "category": "output_prediction",
+      "passed": true,
+      "seconds": 10.2,
+      "problems": [],
+      "model_calls": 3,
+      "gold_subtopic_hit": true,
+      "stored": true,
+      "validation_passed": true,
+      "failed_checks": [],
+      "attempts": 1,
+      "first_attempt_usable": true,
+      "topic_id": 3,
+      "subtopic_ids": [
+        5
+      ],
+      "gate": "approved",
+      "metrics": {
+        "subtopic": true,
+        "difficulty": true
+      },
+      "prompt": "Run the following code and give its exact output (including newlines)."
+    },
+    {
+      "id": "list_methods_output_hard",
+      "category": "output_prediction",
+      "passed": true,
+      "seconds": 18.9,
+      "problems": [],
+      "model_calls": 3,
+      "gold_subtopic_hit": true,
+      "stored": true,
+      "validation_passed": true,
+      "failed_checks": [],
+      "attempts": 1,
+      "first_attempt_usable": true,
+      "topic_id": 5,
+      "subtopic_ids": [
+        11,
+        10
+      ],
+      "gate": "approved",
+      "metrics": {
+        "subtopic": true,
+        "difficulty": true
+      },
+      "prompt": "Run the following code and write the exact output it prints."
+    },
+    {
+      "id": "return_output_medium",
+      "category": "output_prediction",
+      "passed": true,
+      "seconds": 14.8,
+      "problems": [],
+      "model_calls": 3,
+      "gold_subtopic_hit": true,
+      "stored": true,
+      "validation_passed": true,
+      "failed_checks": [],
+      "attempts": 1,
+      "first_attempt_usable": true,
+      "topic_id": 4,
+      "subtopic_ids": [
+        7,
+        8
+      ],
+      "gate": "needs_review",
+      "metrics": {
+        "subtopic": false,
+        "difficulty": true
+      },
+      "prompt": "What is the exact output when the following code runs (each printed line exactly as Python prints it)?"
+    },
+    {
+      "id": "dict_iter_completion_medium",
+      "category": "code_completion",
+      "passed": true,
+      "seconds": 14.5,
+      "problems": [],
+      "model_calls": 3,
+      "gold_subtopic_hit": true,
+      "stored": true,
+      "validation_passed": true,
+      "failed_checks": [],
+      "attempts": 1,
+      "first_attempt_usable": true,
+      "topic_id": 6,
+      "subtopic_ids": [
+        12,
+        13
+      ],
+      "gate": "needs_review",
+      "metrics": {
+        "subtopic": false,
+        "difficulty": true
+      },
+      "prompt": "Write the body of `count_words(text)` to return a dictionary mapping each word to how many times it appears, treating words case-insensitively and ignoring leading/trailing punctuation characters `.,!?;:\"'()`.\n\nThe input `text` is a string; split it on whitespace with `split()`, then for each token use `strip()` to remove the specified punctuation and convert to lowercase before counting with a dictionary using the `get` pattern."
+    },
+    {
+      "id": "while_debugging_medium",
+      "category": "debugging",
+      "passed": false,
+      "seconds": 21.4,
+      "problems": [
+        "filed under topic 4, gold is 'Loops'",
+        "subtopics [7] miss gold 'while loops'"
+      ],
+      "model_calls": 4,
+      "gold_subtopic_hit": false,
+      "stored": true,
+      "validation_passed": true,
+      "failed_checks": [],
+      "attempts": 2,
+      "first_attempt_usable": false,
+      "topic_id": 4,
+      "subtopic_ids": [
+        7
+      ],
+      "gate": "needs_review",
+      "metrics": {
+        "subtopic": false,
+        "difficulty": true
+      },
+      "prompt": "The following program defines `read_and_average()` to read integers until the user types `done` and then print the average; find and fix the bug so it works as described."
+    },
+    {
+      "id": "slicing_debugging_hard",
+      "category": "debugging",
+      "passed": true,
+      "seconds": 22.2,
+      "problems": [],
+      "model_calls": 3,
+      "gold_subtopic_hit": true,
+      "stored": true,
+      "validation_passed": true,
+      "failed_checks": [],
+      "attempts": 1,
+      "first_attempt_usable": true,
+      "topic_id": 5,
+      "subtopic_ids": [
+        11,
+        10
+      ],
+      "gate": "needs_review",
+      "metrics": {
+        "subtopic": true,
+        "difficulty": false
+      },
+      "prompt": "The following program is intended to read a line of space-separated integers, sort them in increasing order, remove and print the largest number, then print the remaining numbers in reverse order.\n\nFix the single bug so the program does that.\n\nRequirements:\n- After fixing, the program must print the removed largest number on the first line and the remaining list in reversed order on the second line.\n\nHere is the buggy program:"
+    },
+    {
+      "id": "functions_parsons_easy",
+      "category": "parsons",
+      "passed": true,
+      "seconds": 13.3,
+      "problems": [],
+      "model_calls": 3,
+      "gold_subtopic_hit": true,
+      "stored": true,
+      "validation_passed": true,
+      "failed_checks": [],
+      "attempts": 1,
+      "first_attempt_usable": true,
+      "topic_id": 4,
+      "subtopic_ids": [
+        7,
+        8
+      ],
+      "gate": "approved",
+      "metrics": {
+        "subtopic": true,
+        "difficulty": true
+      },
+      "prompt": "Put the following lines in the correct order and indentation to define a function that returns the sum of its two parameters (the second has a default of `0`), then call it with arguments `2` and `3`, assign the result to `total`, and print `total`.\n\n- The final program must: define the function `add(a, b=0)` so it returns the sum, call it with the arguments `2` and `3`, store the return value in `total`, and print `total`."
+    },
+    {
+      "id": "assignment_coding_medium",
+      "category": "coding",
+      "passed": true,
+      "seconds": 15.0,
+      "problems": [],
+      "model_calls": 3,
+      "gold_subtopic_hit": true,
+      "stored": true,
+      "validation_passed": true,
+      "failed_checks": [],
+      "attempts": 1,
+      "first_attempt_usable": true,
+      "topic_id": 1,
+      "subtopic_ids": [
+        1,
+        2
+      ],
+      "gate": "approved",
+      "metrics": {
+        "subtopic": true,
+        "difficulty": true
+      },
+      "prompt": "Write a function `make_change(cents)` that returns a tuple with the counts of dollars, quarters, dimes, nickels, and pennies needed to represent the given nonnegative integer number of `cents` using the largest coins first (greedy algorithm). The function takes one parameter `cents` (an int >= 0) and returns a 5-tuple of ints `(dollars, quarters, dimes, nickels, pennies)`.\n\n- Use integer division `//` and the modulo operator `%` to compute counts and remainders; do not use loops or import anything."
+    }
+  ]
+}

@@ -180,12 +180,17 @@ class FixedReplies:
         if name == "_DraftTaxonomy":
             reply: dict[str, Any] = _curriculum(self.case)
         elif name == "_StylePlan":
+            # Styles are built on blueprints (ADR-086): use the first ids the prompt offers.
+            offered = re.findall(r"^- (\S+) \[", prompt, flags=re.MULTILINE)
+            if not offered:
+                raise RuntimeError("eval: the style prompt listed no blueprint ids")
+            first, second = offered[0], offered[min(1, len(offered) - 1)]
             reply = {
                 "reasoning": "-",
                 "styles": [
-                    {"key": "s1", "name": "Pick the right idea", "question_type": "multiple_choice",
+                    {"key": "s1", "name": "Pick the right idea", "blueprint_id": first,
                      "summary": "Choose the statement that holds."},
-                    {"key": "s2", "name": "True or not", "question_type": "true_false",
+                    {"key": "s2", "name": "Judge one claim", "blueprint_id": second,
                      "summary": "Judge one claim."},
                 ],
                 "assignments": [{"subtopic": k, "styles": ["s1", "s2"]} for k in keys],
@@ -196,6 +201,19 @@ class FixedReplies:
                 "recipes": [{"key": "r1", "name": "Worked explanation", "form": "markdown",
                              "summary": "A short worked explanation."}],
                 "assignments": [{"subtopic": k, "recipes": ["r1"]} for k in keys],
+            }  # fmt: skip
+        elif name == "StyleDraft":
+            # Drafted per new style when the design is approved. Approval reports a draft that
+            # fails the blueprint's checks as a problem and goes on, so a well-formed reply is
+            # enough: the eval measures the agent's decisions, not the style drafter.
+            found = re.search(r"Blueprint (\S+) \(", prompt)
+            reply = {
+                "slug": f"eval_style_{self.count}", "name": "Pick the right idea",
+                "summary": "Choose the statement that holds.",
+                "blueprint_id": found.group(1) if found else "unknown",
+                "difficulty_range": ["easy", "medium"], "checked_by": "The answer key.",
+                "examples": [{"prompt": "Which holds?", "answer_fields": {},
+                              "explanation": "-"}] * 2,
             }  # fmt: skip
         elif response_model is RecipeDraft:
             reply = {
@@ -388,14 +406,18 @@ def main() -> int:
         from app.settings_store import ModelRole, settings_for
 
         role = settings_for(ModelRole.AGENT)
-        model = agent_model()
         print(
             f"agent model: {role.llm_model} at {role.llm_base_url}  ({len(cases)} cases)",
             flush=True,
         )
         try:
+            # One model (and so one HTTP client) per case: each worker thread's ``run_sync``
+            # runs its own event loop, and a shared async client binds its locks to the first
+            # loop that used it ("Event ... is bound to a different event loop").
             with ThreadPoolExecutor(max_workers=args.workers) as pool:
-                results = list(pool.map(lambda case: _report(run_case(case, model)), cases))
+                results = list(
+                    pool.map(lambda case: _report(run_case(case, agent_model())), cases)
+                )
         finally:
             from app.persistence import database
 

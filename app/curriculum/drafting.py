@@ -255,7 +255,8 @@ def draft_user_prompt(
 ) -> str:
     """The user message: the professor's own words, section by section; empty ones are omitted.
 
-    With ``current``, the taxonomy to revise and the change asked for come before the size.
+    With ``current``, the taxonomy to revise and the change asked for come before the size, and
+    the size is the current one unless the professor gave explicit counts.
     """
     sections = [
         ("Taxonomy title", brief.title),
@@ -273,7 +274,15 @@ def draft_user_prompt(
             + current.model_dump_json(indent=1)
         )
         parts.append(f"# Change requested\n{change.strip() or 'Improve it.'}")
-    parts.append(f"# Size\n{size_target(brief)}")
+    if current is None or brief.topic_count is not None or brief.subtopic_count is not None:
+        parts.append(f"# Size\n{size_target(brief)}")
+    else:
+        # A revision keeps its size: the size preset (default "standard", 6-10 topics) made the
+        # model re-grow a 3-topic taxonomy while "dropping one topic" (eval_curriculum_draft).
+        parts.append(
+            "# Size\nKeep the current size: only the change requested adds or removes "
+            "topics or subtopics."
+        )
     return "\n\n".join(parts)
 
 
