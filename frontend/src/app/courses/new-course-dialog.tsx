@@ -1,18 +1,19 @@
 "use client";
 
 /**
- * The "New course" modal on My courses: a name, an optional description and a subject.
+ * The "New course" modal on My courses: a name, an optional description, and (collapsed) the
+ * question blueprints the course may use (ADR-086). Every offerable blueprint is on by default;
+ * the list is sent only when the professor changed it, so the server's default stands otherwise.
  *
- * The subject decides the question style library, the tutorial recipes, the prompts' wording
- * and the question types the course starts with (ADR-054). Question types are not asked here:
- * question setup chooses styles per subtopic later, with examples, and the course-wide list is
- * in course Settings. A subject without a style library is shown as "Coming soon", because its
- * course could not get past question setup. Everything comes from `GET /api/courses/catalog`.
+ * The course is then set up by chatting, on the course assistant page it opens on
+ * (`app/courses/[courseId]/assistant`). The assistant sets the
+ * subject (`set_course_subject`) once it knows what is taught; until then the course is
+ * "Something else" (`custom`), so nothing about any one subject is assumed.
  */
 
+import { ChevronDownIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 import { QueryError } from "@/components/query-state";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,36 +24,45 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { useAssessmentCatalog, useCreateCourse } from "@/lib/api/queries";
 import { coursePath } from "@/lib/course";
 import { cn } from "@/lib/utils";
+import { BlueprintGroups, offerableBlueprintIds } from "./question-type-picker";
 
 export function NewCourseDialog({ onOpenChange }: { onOpenChange: (open: boolean) => void }) {
-  const catalog = useAssessmentCatalog();
   const createCourse = useCreateCourse();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [subjectId, setSubjectId] = useState<string | null>(null);
+  const catalog = useAssessmentCatalog();
+  const groups = useMemo(() => catalog.data?.blueprint_groups ?? [], [catalog.data]);
+  const offerable = useMemo(() => offerableBlueprintIds(groups), [groups]);
+  // `null` until the professor changes the selection: every offerable blueprint.
+  const [chosen, setChosen] = useState<Set<string> | null>(null);
+  const [showBlueprints, setShowBlueprints] = useState(false);
+  const selected = chosen ?? new Set(offerable);
+  const noneChosen = chosen !== null && chosen.size === 0;
 
-  const subject = catalog.data?.subjects.find((entry) => entry.id === subjectId) ?? null;
-  const labels = useMemo(
-    () => new Map((catalog.data?.question_types ?? []).map((type) => [type.id, type.label])),
-    [catalog.data],
-  );
+  function setBlueprint(id: string, on: boolean) {
+    const next = new Set(selected);
+    if (on) next.add(id);
+    else next.delete(id);
+    setChosen(next);
+  }
 
   async function create() {
-    if (!subject?.ready || !name.trim()) return;
+    if (!name.trim()) return;
     try {
       const course = await createCourse.mutateAsync({
         name: name.trim(),
         description: description.trim() || null,
-        // No question_types: the server stores the subject's defaults.
-        subject: subject.id,
+        // No subject is assumed: "Something else" until the assistant sets the real one from
+        // what the professor teaches (`set_course_subject`).
+        subject: "custom",
+        ...(chosen !== null ? { allowed_blueprints: offerable.filter((id) => chosen.has(id)) } : {}),
       });
       // A full load into the new course: query keys do not name a course (see courses-screen).
-      window.location.assign(coursePath(course.id, "/dashboard"));
+      window.location.assign(coursePath(course.id, "/assistant"));
     } catch {
       // Rendered below with the backend's own wording.
     }
@@ -60,116 +70,75 @@ export function NewCourseDialog({ onOpenChange }: { onOpenChange: (open: boolean
 
   return (
     <Dialog open onOpenChange={(next) => !createCourse.isPending && onOpenChange(next)}>
-      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl">
-        <DialogHeader className="border-b px-6 pt-5 pb-4">
+      <DialogContent className={cn(showBlueprints ? "sm:max-w-3xl" : "sm:max-w-lg")}>
+        <DialogHeader>
           <DialogTitle className="text-lg">New course</DialogTitle>
-          <DialogDescription>
-            Name the course and pick its subject. You choose question styles per topic later, in
-            question setup.
-          </DialogDescription>
+          <DialogDescription>The course assistant sets up the rest with you.</DialogDescription>
         </DialogHeader>
-
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
-          {catalog.isError ? <QueryError error={catalog.error} /> : null}
-          {catalog.isPending ? <Skeleton className="h-72" /> : null}
-
-          {catalog.data ? (
-            <div className="space-y-5">
-              <div className="grid gap-4 md:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="new-course-name">Course name</Label>
-                  <Input
-                    id="new-course-name"
-                    value={name}
-                    maxLength={200}
-                    placeholder="e.g. CS 135 · Intro to Programming"
-                    onChange={(event) => setName(event.target.value)}
-                  />
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void create();
+          }}
+        >
+          <div className="space-y-2">
+            <Label htmlFor="new-course-name">Course name</Label>
+            <Input
+              id="new-course-name"
+              value={name}
+              maxLength={200}
+              autoFocus
+              placeholder="e.g. CS 135 · Intro to Programming"
+              onChange={(event) => setName(event.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="new-course-description">
+              Description <span className="text-muted-foreground">(optional)</span>
+            </Label>
+            <Textarea
+              id="new-course-description"
+              value={description}
+              maxLength={2000}
+              rows={2}
+              placeholder="Term, section, who it is for…"
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          </div>
+          {groups.length > 0 ? (
+            <div className="rounded-lg border">
+              <button
+                type="button"
+                aria-expanded={showBlueprints}
+                onClick={() => setShowBlueprints((open) => !open)}
+                className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm"
+              >
+                Question blueprints
+                <span className="text-muted-foreground text-xs">
+                  {offerable.filter((id) => selected.has(id)).length} of {offerable.length}
+                </span>
+                <ChevronDownIcon
+                  className={cn("ml-auto size-4 transition-transform", showBlueprints && "rotate-180")}
+                />
+              </button>
+              {showBlueprints ? (
+                <div className="max-h-[50vh] overflow-y-auto border-t px-3 py-3">
+                  <BlueprintGroups groups={groups} chosen={selected} setBlueprint={setBlueprint} />
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="new-course-description">
-                    Description <span className="text-muted-foreground">(optional)</span>
-                  </Label>
-                  <Textarea
-                    id="new-course-description"
-                    value={description}
-                    maxLength={2000}
-                    className="h-[2.4rem] min-h-0"
-                    placeholder="Term, section, who it is for…"
-                    onChange={(event) => setDescription(event.target.value)}
-                  />
-                </div>
-              </div>
-              <fieldset className="space-y-2">
-                <legend className="mb-2 font-medium text-sm">Subject</legend>
-                <div className="grid gap-3 md:grid-cols-2">
-                  {catalog.data.subjects.map((entry) => {
-                    const selected = entry.id === subjectId;
-                    const given = entry.default_types.map((id) => labels.get(id) ?? id);
-                    return (
-                      <button
-                        key={entry.id}
-                        type="button"
-                        aria-pressed={selected}
-                        disabled={!entry.ready}
-                        onClick={() => setSubjectId(entry.id)}
-                        className={cn(
-                          "rounded-xl border p-4 text-left transition-colors",
-                          entry.ready ? "hover:bg-muted/40" : "cursor-not-allowed opacity-60",
-                          selected && "border-primary ring-1 ring-primary",
-                        )}
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-sm">{entry.label}</span>
-                          {entry.ready ? null : (
-                            <Badge variant="outline" className="font-normal text-[11px]">
-                              Coming soon
-                            </Badge>
-                          )}
-                        </div>
-                        <div className="mt-1 text-muted-foreground text-xs">
-                          {entry.ready
-                            ? given.join(" · ")
-                            : "No question styles for this subject yet, so its courses cannot set up questions."}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
-              <p className="text-muted-foreground text-xs">
-                The subject decides the question styles, tutorial styles and wording the AI uses.
-                The question types it allows can be changed later in course Settings.
-              </p>
+              ) : null}
             </div>
           ) : null}
-        </div>
-
-        {createCourse.error ? (
-          <div className="border-t px-6 py-3">
-            <QueryError error={createCourse.error} />
+          {createCourse.error ? <QueryError error={createCourse.error} /> : null}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" disabled={!name.trim() || noneChosen || createCourse.isPending}>
+              {createCourse.isPending ? "Creating…" : "Create course"}
+            </Button>
           </div>
-        ) : null}
-        <div className="flex flex-wrap items-center gap-3 border-t px-6 py-4">
-          <Button variant="ghost" size="sm" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <span className="text-muted-foreground text-sm">
-            {!name.trim()
-              ? "Name the course and pick a subject."
-              : subject
-                ? `${subject.label}`
-                : "Pick a subject to continue."}
-          </span>
-          <Button
-            size="sm"
-            className="ml-auto"
-            disabled={!subject?.ready || !name.trim() || createCourse.isPending}
-            onClick={() => void create()}
-          >
-            {createCourse.isPending ? "Creating…" : "Create course"}
-          </Button>
-        </div>
+        </form>
       </DialogContent>
     </Dialog>
   );

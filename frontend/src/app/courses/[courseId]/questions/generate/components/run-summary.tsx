@@ -112,7 +112,7 @@ export function RunSummary({
 
       {!canRun ? (
         <p className="text-muted-foreground text-xs">
-          Question generation is blocked until one curriculum taxonomy is approved.
+          Question generation is blocked until one syllabus taxonomy is approved.
         </p>
       ) : null}
 

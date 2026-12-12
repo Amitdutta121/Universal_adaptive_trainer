@@ -109,6 +109,19 @@ def send_verification_email(to: str, token: str) -> None:
     )
 
 
+def send_study_password_reset_email(to: str, course_id: int, token: str) -> None:
+    link = f"{get_settings().app_url}/students/study/{course_id}/reset-password?token={token}"
+    deliver(
+        to,
+        "Reset your learning study password",
+        "Someone asked to reset the password of your learning study account. "
+        "Choose a new one here:\n\n"
+        f"{link}\n\n"
+        "The link works for one hour. If it was not you, ignore this email; "
+        "your password stays as it is.\n",
+    )
+
+
 def send_password_reset_email(to: str, token: str) -> None:
     link = f"{get_settings().app_url}/reset-password?token={token}"
     deliver(

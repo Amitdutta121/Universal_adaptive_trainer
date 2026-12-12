@@ -7,7 +7,6 @@ prompt: |
   Use the book excerpts' own terms. Shape: a bold one-line statement of the misconception, then
   the correction in one or two sentences, then (for worked and faded) a tiny code example in a
   python code fence of at most 4 lines.
-fits: [misconception, concept]
 guidance_levels: [worked, faded, cue]
 inputs: [subtopic, chunks]
 checks: []

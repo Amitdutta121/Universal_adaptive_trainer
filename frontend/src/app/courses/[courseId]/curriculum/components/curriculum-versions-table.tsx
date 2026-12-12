@@ -74,7 +74,7 @@ export function CurriculumVersionsTable({
   onDelete: (version: CurriculumVersionSummary) => void;
 }) {
   return (
-    <Table aria-label="Saved curricula">
+    <Table aria-label="Saved syllabi">
       <TableHeader>
         <TableRow>
           <TableHead className="w-12">#</TableHead>

@@ -71,6 +71,7 @@ from app.ingestion.retrieval import SourceRetrieval
 from app.jobs.cancel import CANCELLED, JobCancelled, raise_if_cancelled
 from app.llm import StructuredLLMClient
 from app.persistence.models import (
+    CourseRow,
     CurriculumVersionRow,
     GenerationRoundRow,
     QuestionRow,
@@ -98,6 +99,11 @@ DEFAULT_ROUND_SIZE = 10
 STYLE_REJECT_FACTOR = 0.5
 #: A style rejected this many times in a cell is no longer drawn there.
 STYLE_EXCLUDE_REJECTS = 2
+#: The course's question-type mix (ADR-101): a slider position per type. A type without one
+#: sits at the middle, so a course that never moved a slider draws exactly as before.
+TYPE_WEIGHT_MIN = 1
+TYPE_WEIGHT_MAX = 5
+TYPE_WEIGHT_DEFAULT = 3
 #: Accepted questions shown to the generator as examples (same type; ADR-063 point 3).
 MAX_EXAMPLES_PER_CELL = 2
 
@@ -179,6 +185,45 @@ def style_weights(style_ids: list[str], rejects: dict[str, int]) -> dict[str, fl
     return weights
 
 
+def course_type_weights(session: Session, course_id: int | None) -> dict[str, int]:
+    """The course's question-type mix as stored now (ADR-101); empty for no course."""
+    if course_id is None:
+        return {}
+    course = session.get(CourseRow, course_id)
+    return dict(course.question_type_weights or {}) if course is not None else {}
+
+
+def mix_weights(
+    weights: dict[str, float],
+    library: dict[str, QuestionStyle],
+    type_weights: dict[str, int],
+) -> dict[str, float]:
+    """``weights`` (per style, from :func:`style_weights`) steered by the course's type mix.
+
+    Each type's slider value is shared by its drawable styles in the cell, so a type with more
+    styles is not drawn more often for that alone; rejects still move weight between a type's
+    own styles. Without a mix the weights come back unchanged.
+    """
+    if not type_weights:
+        return weights
+
+    def type_of(style_id: str) -> str | None:
+        kind = library[style_id].question_type
+        return kind.value if kind is not None else None
+
+    styles_per_type: dict[str | None, int] = {}
+    for style_id, weight in weights.items():
+        if weight > 0:
+            key = type_of(style_id)
+            styles_per_type[key] = styles_per_type.get(key, 0) + 1
+    steered: dict[str, float] = {}
+    for style_id, weight in weights.items():
+        key = type_of(style_id)
+        slider = type_weights.get(key, TYPE_WEIGHT_DEFAULT) if key else TYPE_WEIGHT_DEFAULT
+        steered[style_id] = weight * slider / max(styles_per_type.get(key, 1), 1)
+    return steered
+
+
 def _cell_styles(
     setup: QuestionSetupRow, library: dict[str, QuestionStyle], cell: Cell
 ) -> list[str]:
@@ -250,8 +295,14 @@ def plan_targets(
     targets: list[dict[str, object]] = []
     used: dict[str, int] = {}
 
+    type_weights = course_type_weights(session, profile.course_id)
+
     def usable(cell: Cell) -> dict[str, float]:
-        weights = style_weights(styles[cell], {s: rejects.get((cell, s), 0) for s in styles[cell]})
+        weights = mix_weights(
+            style_weights(styles[cell], {s: rejects.get((cell, s), 0) for s in styles[cell]}),
+            library,
+            type_weights,
+        )
         return {s: w for s, w in weights.items() if w > 0}
 
     def add(cell: Cell, style_id: str) -> None:
@@ -474,12 +525,16 @@ def default_embedder() -> Embedder | None:
 
 
 def _chunk_for(
-    retriever: ChunkRetriever | None, version: CurriculumVersionRow, subtopic_id: int
+    retriever: ChunkRetriever | None,
+    version: CurriculumVersionRow,
+    subtopic_id: int,
+    facet: str | None = None,
 ) -> str | None:
-    """The chunk to ground a target in: best retrieval hit, else the subtopic's evidence."""
+    """The chunk to ground a target in: the best retrieval hit for the subtopic (narrowed to
+    its facet when the target has one), else the subtopic's evidence."""
     if retriever is not None:
         try:
-            hits = retriever.for_subtopic(subtopic_id, top_k=1)
+            hits = retriever.for_subtopic(subtopic_id, top_k=1, facet=facet)
         except AdaptiveTrainerError as exc:
             logger.warning("round: retrieval failed for subtopic %s: %s", subtopic_id, exc)
             hits = []
@@ -551,24 +606,50 @@ def _skip_reason(notes: list[str]) -> str | None:
     return "; ".join(notes)[:500]
 
 
-def _hard_lesson_supported(
+def _lesson_supported(
     session: Session,
     client: StructuredLLMClient | None,
     *,
     version_id: int,
     question_type: str,
     chunk_id: str,
+    difficulty: Difficulty = Difficulty.HARD,
+    target: str | None = None,
 ) -> tuple[bool | None, str]:
-    """One generatability call. False means skip this hard target and write no drafts."""
-    chunk = SourceRetrieval(session).get_chunk(chunk_id)
+    """One generatability call. False means skip this target and write no drafts.
+
+    ``target`` names the skill a round target must assess, so a chunk that belongs to the
+    course but does not teach that skill (a syllabus page, for a technique) is refused instead
+    of the generator inventing material the student was never taught.
+    """
+    chunk, text = SourceRetrieval(session).grounding(chunk_id)
     judge = PedagogicalJudge(session, client=client)
     return judge.section_supports(
         curriculum_version_id=version_id,
-        difficulty=Difficulty.HARD.value,
+        difficulty=difficulty.value,
         question_type=question_type,
-        section_text=chunk.text,
+        section_text=text,
         citation=chunk.citation(),
+        target=target,
     )
+
+
+def target_text(version: CurriculumVersionRow, subtopic_id: int, facet: str | None) -> str | None:
+    """The skill a round target must assess: ``"subtopic -- facet: ..."``, or the subtopic with
+    its description when there is no facet.
+
+    With a facet, the description is left out: it lists the whole subtopic, and the source
+    only has to teach the one facet this question assesses.
+    """
+    for topic in version.topics:
+        for subtopic in topic.subtopics:
+            if subtopic.id == subtopic_id:
+                if facet:
+                    return f"{subtopic.name} -- facet: {facet}"
+                if subtopic.description:
+                    return f"{subtopic.name}: {subtopic.description}"
+                return subtopic.name
+    return None
 
 
 def assign_facets(
@@ -676,7 +757,7 @@ def _generate_round(
         difficulty = Difficulty(target["difficulty"])
         style = library.get(str(target.get("style_id")))
         outcome = "dropped"
-        chunk_id = _chunk_for(retriever, version, subtopic_id)
+        chunk_id = _chunk_for(retriever, version, subtopic_id, facets[index])
         if (subtopic_id, difficulty) in saturated and facets[index] is None:
             outcome = "skipped"
             logger.info("round %s: cell %s/%s is saturated", round_id, subtopic_id, difficulty)
@@ -689,24 +770,28 @@ def _generate_round(
                 "unknown style" if style is None else "no chunk teaches it",
             )
         else:
-            if difficulty is Difficulty.HARD:
-                supported, reason = _hard_lesson_supported(
-                    session,
-                    client,
-                    version_id=version_id,
-                    question_type=style.question_type.value,
-                    chunk_id=chunk_id,
+            # Every target, not only hard ones: an easy question on a chunk that does not
+            # teach the target's skill is invented material just the same.
+            supported, reason = _lesson_supported(
+                session,
+                client,
+                version_id=version_id,
+                question_type=style.question_type.value,
+                chunk_id=chunk_id,
+                difficulty=difficulty,
+                target=target_text(version, subtopic_id, facets[index]),
+            )
+            if supported is False:
+                outcome = "skipped"
+                if reason and reason not in skip_notes:
+                    skip_notes.append(reason)
+                logger.info(
+                    "round %s: skipped %s subtopic %s: %s",
+                    round_id,
+                    difficulty.value,
+                    subtopic_id,
+                    reason,
                 )
-                if supported is False:
-                    outcome = "skipped"
-                    if reason and reason not in skip_notes:
-                        skip_notes.append(reason)
-                    logger.info(
-                        "round %s: skipped hard subtopic %s: %s",
-                        round_id,
-                        subtopic_id,
-                        reason,
-                    )
             if outcome != "skipped":
                 try:
                     spec = build_question_spec(
@@ -718,6 +803,9 @@ def _generate_round(
                         target_subtopic_id=subtopic_id,
                         style_id=style.id,
                         facet=facets[index],
+                        # A blueprint style (ADR-086) generates its blueprint; the question
+                        # type is then the blueprint's compat type.
+                        blueprint_id=style.blueprint_id,
                     )
                     examples = accepted_examples(
                         session,

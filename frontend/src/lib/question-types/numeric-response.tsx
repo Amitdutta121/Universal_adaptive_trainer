@@ -2,13 +2,12 @@
 
 import type React from "react";
 import {
-  MissingField,
   ReviewChip,
   statusTone,
 } from "@/app/courses/[courseId]/review/components/review-primitives";
-import { checkByName, presentText } from "@/app/courses/[courseId]/review/review-utils";
+import { checkByName, } from "@/app/courses/[courseId]/review/review-utils";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import type {
   AnswerInputProps,
@@ -17,7 +16,6 @@ import type {
   QuestionTypeUI,
   ReviewContentProps,
 } from "./registry";
-import { ExplanationPanel } from "./review-panels";
 
 const ANSWER_LABEL = "Your answer";
 
@@ -39,6 +37,7 @@ export function joinAnswer(number: string, unit: string): string {
 function NumericResponseAnswerInput({ question, value, onChange, onSubmit }: AnswerInputProps) {
   const { number, unit } = splitAnswer(value);
   const id = `answer-${question.attempt_id}`;
+  const takesUnit = question.takes_unit === true;
   const submitOnEnter = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") {
       event.preventDefault();
@@ -63,20 +62,22 @@ function NumericResponseAnswerInput({ question, value, onChange, onSubmit }: Ans
           placeholder="Number"
           className="h-10 flex-[3] font-mono"
         />
-        <Input
-          aria-label="Unit"
-          autoComplete="off"
-          spellCheck={false}
-          value={unit}
-          onChange={(event) => onChange(joinAnswer(number, event.target.value))}
-          onKeyDown={submitOnEnter}
-          placeholder="Unit"
-          className="h-10 flex-[2] font-mono"
-        />
+        {takesUnit ? (
+          <Input
+            aria-label="Unit"
+            autoComplete="off"
+            spellCheck={false}
+            value={unit}
+            onChange={(event) => onChange(joinAnswer(number, event.target.value))}
+            onKeyDown={submitOnEnter}
+            placeholder="Unit"
+            className="h-10 flex-[2] font-mono"
+          />
+        ) : null}
       </div>
       <p className="text-muted-foreground text-xs">
         {question.answer_hint ? `${question.answer_hint} ` : null}
-        Use a decimal point; write powers with ^, e.g. m^3.
+        {takesUnit ? "Use a decimal point; write powers with ^, e.g. m^3." : "Use a decimal point."}
       </p>
     </fieldset>
   );
@@ -133,75 +134,52 @@ function NumericResponseReview({ content, submittedAnswer }: ReviewContentProps)
 
 function KeyRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 py-2 text-sm">
+    <div className="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 py-1.5 text-sm">
       <dt className="text-[var(--review-muted)]">{label}</dt>
       <dd className="min-w-0 text-[var(--review-foreground)]">{children}</dd>
     </div>
   );
 }
 
+// The key and tolerance are the student view above; this adds how marking treats units.
 function NumericResponseAuthoringReview({ detail }: AuthoringReviewProps) {
-  const checks = detail.validation_checks;
   const content = detail.content ?? {};
-  const value = finiteNumber(content.value);
-  const unit = presentText(content.unit);
-  const tolerance = formatTolerance(content);
   const accepted = acceptedUnits(content);
   const sigFigs = finiteNumber(content.sig_figs);
-  const notGivenAway = checkByName(checks, "numeric_value_not_in_prompt");
+  const notGivenAway = checkByName(detail.validation_checks, "numeric_value_not_in_prompt");
 
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
-      <Card className="review-panel border">
-        <CardHeader>
-          <CardTitle>Answer key</CardTitle>
-          <CardDescription>
-            Marked by converting the student's unit and comparing within the tolerance.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {value === null ? (
-            <MissingField label="Value is missing." />
-          ) : (
-            <dl className="divide-y divide-[var(--review-border)]">
-              <KeyRow label="Value">
-                <span className="font-mono">{value}</span>
-              </KeyRow>
-              <KeyRow label="Unit">
-                <span className="font-mono">{unit ?? "none (a pure number)"}</span>
-              </KeyRow>
-              <KeyRow label="Tolerance">{tolerance ?? "default (1%)"}</KeyRow>
-              <KeyRow label="Accepted units">
-                {accepted ? (
-                  <span className="font-mono">{accepted.join(", ")}</span>
-                ) : (
-                  "any unit of the same quantity"
-                )}
-              </KeyRow>
-              {sigFigs !== null ? (
-                <KeyRow label="Significant figures">at least {sigFigs}</KeyRow>
-              ) : null}
-            </dl>
-          )}
-        </CardContent>
-      </Card>
-      <div className="space-y-4">
-        {notGivenAway ? (
-          <Card className="review-panel border">
-            <CardHeader>
-              <CardTitle>Prompt check</CardTitle>
-              <CardDescription>{notGivenAway.evidence ?? notGivenAway.detail}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <ReviewChip tone={statusTone(notGivenAway.passed)}>
-                {notGivenAway.passed ? "answer not stated" : "prompt states the answer"}
-              </ReviewChip>
-            </CardContent>
-          </Card>
+    <Card size="sm" className="review-panel border">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          Marking
+          {notGivenAway ? (
+            <ReviewChip tone={statusTone(notGivenAway.passed)}>
+              {notGivenAway.passed ? "answer not stated" : "prompt states the answer"}
+            </ReviewChip>
+          ) : null}
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <dl>
+          <KeyRow label="Accepted units">
+            {accepted ? (
+              <span className="font-mono">{accepted.join(", ")}</span>
+            ) : (
+              "any unit of the same quantity"
+            )}
+          </KeyRow>
+          {sigFigs !== null ? (
+            <KeyRow label="Significant figures">at least {sigFigs}</KeyRow>
+          ) : null}
+        </dl>
+        {notGivenAway && !notGivenAway.passed && (notGivenAway.evidence ?? notGivenAway.detail) ? (
+          <p className="mt-1 text-[var(--review-critical)] text-xs">
+            {notGivenAway.evidence ?? notGivenAway.detail}
+          </p>
         ) : null}
-        <ExplanationPanel detail={detail} />
-      </div>
-    </div>
+      </CardContent>
+    </Card>
   );
 }
 

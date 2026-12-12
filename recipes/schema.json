@@ -1,16 +1,5 @@
 {
   "$defs": {
-    "ContentKind": {
-      "description": "What a subtopic's material is mostly about; the composer matches it to ``fits``.",
-      "enum": [
-        "code",
-        "concept",
-        "process",
-        "misconception"
-      ],
-      "title": "ContentKind",
-      "type": "string"
-    },
     "GuidanceLevel": {
       "description": "How much a tutorial block does for the student, from most to least (BKT-driven).",
       "enum": [
@@ -90,14 +79,6 @@
       "title": "Prompt",
       "type": "string"
     },
-    "fits": {
-      "items": {
-        "$ref": "#/$defs/ContentKind"
-      },
-      "minItems": 1,
-      "title": "Fits",
-      "type": "array"
-    },
     "guidance_levels": {
       "items": {
         "$ref": "#/$defs/GuidanceLevel"
@@ -136,7 +117,6 @@
     "name",
     "summary",
     "renderer",
-    "fits",
     "guidance_levels"
   ],
   "title": "Tutorial recipe file",

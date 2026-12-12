@@ -215,6 +215,7 @@ const columns: ColumnDef<QuestionSummary>[] = [
         <PromptText
           text={row.original.prompt}
           variant="preview"
+          hasFigure={Boolean(row.original.figure)}
           className="line-clamp-3 text-foreground text-sm leading-6 underline-offset-4 hover:underline"
         />
       </button>
@@ -282,7 +283,7 @@ const columns: ColumnDef<QuestionSummary>[] = [
   },
   {
     accessorKey: "curriculum_version_id",
-    header: ({ column }) => <SortableHeader column={column} label="Curriculum" />,
+    header: ({ column }) => <SortableHeader column={column} label="Syllabus" />,
     cell: ({ row }) => textOrDash(row.original.curriculum_version_id),
   },
   {

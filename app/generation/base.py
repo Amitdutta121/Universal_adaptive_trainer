@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from sqlalchemy.orm import Session
@@ -19,6 +20,7 @@ from app.generation.attempts import (
 from app.generation.prompts import (
     RoundExamples,
     base_type_instruction,
+    blueprint_instruction,
     build_prompt,
     instruction_fingerprint,
     render_round_target,
@@ -27,6 +29,8 @@ from app.generation.prompts import (
 from app.generation.schemas import (
     MultipleChoiceDraft,
     TaxonomyClaim,
+    blueprint_columns,
+    blueprint_content,
     build_content,
     prompt_fields_from_draft,
     response_model_for,
@@ -42,14 +46,29 @@ from app.generation.spec import (
 from app.ingestion import SourceRetrieval
 from app.llm import StructuredLLMClient, get_structured_client
 from app.memory import active_guidelines, generator_target, render_with_guidelines
-from app.persistence.models import CurriculumVersionRow
+from app.persistence.models import CourseRow, CurriculumVersionRow
 from app.question_types.output_prediction import observed_expected_output
 from app.subjects import PYTHON_PROFILE, SubjectProfile, profile_for_course_id
 
 if TYPE_CHECKING:
     from app.generation import GenerationRequest
+    from app.styles.schema import QuestionStyle
 
 DESCRIPTOR = GeneratorDescriptor(kind=GeneratorKind.BASE, name="base", version="1")
+
+
+@dataclass(frozen=True)
+class PreparedPrompt:
+    """What one question is asked with (:meth:`BaseQuestionGenerator.prepare`)."""
+
+    system: str
+    prompt: str
+    #: The grounding stored on the question's ``content["sources"]``.
+    sources: list[dict[str, object]]
+    #: The style the spec names, ``None`` without one.
+    style: QuestionStyle | None
+    #: Which instruction wrote the question (ADR-040), stored as ``personalization_context``.
+    instruction_stamp: dict[str, object]
 
 
 class BaseQuestionGenerator:
@@ -113,6 +132,24 @@ class BaseQuestionGenerator:
         }
         return (effective if guidelines else None), stamp
 
+    @staticmethod
+    def _blueprint_instruction(blueprint_id: str) -> tuple[str | None, dict[str, object]]:
+        """The shipped blueprint instruction (``None``: :func:`build_prompt` renders it) and the
+        stamp naming it. Learned per-type guidelines are not applied to blueprints yet."""
+        from app.assessment.blueprints import get_blueprint
+
+        text = blueprint_instruction(get_blueprint(blueprint_id))
+        return None, {
+            "type_instruction": {
+                "source": "blueprint",
+                "blueprint_id": blueprint_id,
+                "fingerprint": instruction_fingerprint(text),
+                "rule_count": 0,
+                "guideline_ids": [],
+                "review_count": 0,
+            }
+        }
+
     def generate(self, request: GenerationRequest) -> list[Question]:
         """Generate one unpersisted question for every requested source chunk.
 
@@ -170,37 +207,40 @@ class BaseQuestionGenerator:
         and the ``examples`` retrieved for it (:class:`RoundExamples`) to the prompt;
         ``review`` judges each clean attempt inside the retry loop
         (:func:`generate_with_retries`). Both are unused on a chunk-only spec.
-        """
-        if self._retrieval is None:
-            raise DomainRuleError(
-                "BaseQuestionGenerator.generate_one requires source retrieval.",
-                detail="Construct it with session=... or retrieval=....",
-            )
 
-        chunk_id = spec.source_chunk_ids[0]
-        chunk = self._retrieval.get_chunk(chunk_id)
-        citation = chunk.citation()
-        # The course's subject decides the system text and whose learned instruction applies.
-        profile = (
-            profile_for_course_id(self._session, version.course_id)
-            if self._session is not None
-            else PYTHON_PROFILE
-        )
-        type_instruction, instruction_stamp = self._type_instruction(spec.question_type, profile)
-        target_block = (
-            self._round_target(spec, version, profile, examples) if spec.is_round_spec else None
-        )
-        system, prompt = build_prompt(
+        A spec with a ``blueprint_id`` (ADR-086) asks for that blueprint's composed draft model
+        (:func:`app.assessment.blueprints.compose_draft_model`) and stores ``blueprint_id``;
+        multiple-choice and multiple-select options are shuffled before any check runs.
+
+        Raises:
+            DomainRuleError: the spec's style has a computed figure, or its blueprint is
+                ``programmatic``; those questions are written by a program
+                (``app.generation.programmatic.generate_programmatic_question``).
+        """
+        if spec.blueprint_id is not None:
+            return self._generate_blueprint_one(
+                spec,
+                version=version,
+                instructor_feedback=instructor_feedback,
+                review=review,
+                examples=examples,
+                follow_up=follow_up,
+                max_attempts=max_attempts,
+            )
+        prepared = self.prepare(
             spec,
-            section_text=chunk.text,
-            citation=citation,
-            taxonomy=render_taxonomy(version),
-            type_instruction=type_instruction,
+            version=version,
             instructor_feedback=instructor_feedback,
-            profile=profile,
-            target_block=target_block,
+            examples=examples,
             follow_up=follow_up,
         )
+        style = prepared.style
+        if style is not None and style.figure == "computed":
+            raise DomainRuleError(
+                "A computed-figure style is generated by its program.",
+                detail=f"Style {style.id} goes through generate_computed_question.",
+            )
+        sources = prepared.sources
         client = self._client or get_structured_client()
 
         def build(draft: TaxonomyClaim, outcome: TaxonomyClaimOutcome) -> Question:
@@ -208,11 +248,7 @@ class BaseQuestionGenerator:
                 # Before any check sees it: the model's own answer position is not random.
                 draft = shuffle_options(draft)
             question_prompt, reference_solution, tests = prompt_fields_from_draft(draft)
-            content = build_content(
-                draft,
-                sources=[{"chunk_id": chunk_id, "citation": citation}],
-                model=client.description,
-            )
+            content = build_content(draft, sources=sources, model=client.description)
             if spec.question_type is QuestionType.OUTPUT_PREDICTION:
                 code = content.get("code")
                 observed = observed_expected_output(code) if isinstance(code, str) else None
@@ -237,14 +273,16 @@ class BaseQuestionGenerator:
                 # Which instruction wrote this question (ADR-040). ``base@1``
                 # names the code path only; every question is personalized, so
                 # the descriptor alone cannot distinguish two of them.
-                personalization_context=instruction_stamp,
+                personalization_context=prepared.instruction_stamp,
             )
 
         question, _attempts = generate_with_retries(
             client,
-            system=system,
-            prompt=prompt,
-            response_model=response_model_for(spec.question_type),
+            system=prepared.system,
+            prompt=prepared.prompt,
+            # A diagram or chart style's draft must carry that figure (ADR-080); the validator's
+            # ``figure_drawable`` check sends a figure that cannot be drawn back for repair.
+            response_model=response_model_for(spec.question_type, style),
             version=version,
             build_question=build,
             validator=self._validator,
@@ -253,16 +291,177 @@ class BaseQuestionGenerator:
         )
         return question
 
+    def _generate_blueprint_one(
+        self,
+        spec: QuestionSpec,
+        *,
+        version: CurriculumVersionRow,
+        instructor_feedback: str | None,
+        review: QuestionReview | None,
+        examples: RoundExamples | None,
+        follow_up: str | None,
+        max_attempts: int,
+    ) -> Question:
+        """A ``direct`` blueprint question: one structured call per attempt, verified by the
+        four-stage validator inside the retry loop."""
+        from app.assessment.blueprints import compose_draft_model, get_blueprint
+
+        blueprint = get_blueprint(spec.blueprint_id or "")
+        if blueprint.mode != "direct":
+            raise DomainRuleError(
+                "A programmatic blueprint is generated by its program.",
+                detail=f"Blueprint {blueprint.id} goes through generate_programmatic_question.",
+            )
+        prepared = self.prepare(
+            spec,
+            version=version,
+            instructor_feedback=instructor_feedback,
+            examples=examples,
+            follow_up=follow_up,
+        )
+        client = self._client or get_structured_client()
+
+        def build(draft: TaxonomyClaim, outcome: TaxonomyClaimOutcome) -> Question:
+            content = blueprint_content(blueprint, draft)
+            question_prompt, reference_solution, tests = blueprint_columns(blueprint, content)
+            return Question(
+                curriculum_version_id=spec.curriculum_version_id,
+                topic_id=outcome.storable_topic_id,
+                subtopic_ids=outcome.storable_subtopic_ids,
+                kind=scoring_kind_for(spec.question_type),
+                question_type=spec.question_type,
+                blueprint_id=blueprint.id,
+                difficulty=spec.difficulty,
+                prompt=question_prompt,
+                reference_solution=reference_solution,
+                tests=tests,
+                spec=spec.stored(),
+                content={
+                    "topic_id": draft.topic_id,
+                    "subtopic_ids": list(draft.subtopic_ids),
+                    **content,
+                    "sources": prepared.sources,
+                    "model": client.description,
+                },
+                generator_kind=DESCRIPTOR.kind,
+                generator_name=DESCRIPTOR.name,
+                generator_version=DESCRIPTOR.version,
+                personalization_context=prepared.instruction_stamp,
+            )
+
+        question, _attempts = generate_with_retries(
+            client,
+            system=prepared.system,
+            prompt=prepared.prompt,
+            response_model=compose_draft_model(blueprint),
+            version=version,
+            build_question=build,
+            validator=self._validator,
+            review=review,
+            max_attempts=max_attempts,
+        )
+        return question
+
+    def prepare(
+        self,
+        spec: QuestionSpec,
+        *,
+        version: CurriculumVersionRow,
+        instructor_feedback: str | None = None,
+        examples: RoundExamples | None = None,
+        follow_up: str | None = None,
+    ) -> PreparedPrompt:
+        """The prompts one question of ``spec`` is asked with, and what they rest on.
+
+        Shared by :meth:`generate_one` and program-written questions
+        (``app.generation.programmatic``), so both ask from the same grounding, style and
+        instruction.
+        """
+        if self._retrieval is None:
+            raise DomainRuleError(
+                "BaseQuestionGenerator.prepare requires source retrieval.",
+                detail="Construct it with session=... or retrieval=....",
+            )
+        chunk_id = spec.source_chunk_ids[0]
+        chunk, section_text = self._retrieval.grounding(chunk_id)
+        citation = chunk.citation()
+        # The course's subject decides the system text and whose learned instruction applies.
+        profile = self._profile(version)
+        if spec.blueprint_id is not None:
+            type_instruction, instruction_stamp = self._blueprint_instruction(spec.blueprint_id)
+        else:
+            type_instruction, instruction_stamp = self._type_instruction(
+                spec.question_type, profile
+            )
+        style = self._style(spec, profile, version)
+        target_block = (
+            self._round_target(spec, version, examples, style) if spec.is_round_spec else None
+        )
+        system, prompt = build_prompt(
+            spec,
+            section_text=section_text,
+            citation=citation,
+            taxonomy=render_taxonomy(version),
+            type_instruction=type_instruction,
+            instructor_feedback=instructor_feedback,
+            profile=profile,
+            target_block=target_block,
+            follow_up=follow_up,
+        )
+        return PreparedPrompt(
+            system=system,
+            prompt=prompt,
+            sources=[{"chunk_id": chunk_id, "citation": citation}],
+            style=style,
+            instruction_stamp=instruction_stamp,
+        )
+
+    def style_for(self, spec: QuestionSpec, version: CurriculumVersionRow) -> QuestionStyle | None:
+        """The style ``spec`` names, from its course's styles; ``None`` without one."""
+        return self._style(spec, self._profile(version), version)
+
+    def _profile(self, version: CurriculumVersionRow) -> SubjectProfile:
+        if self._session is None:
+            return PYTHON_PROFILE
+        return profile_for_course_id(self._session, version.course_id)
+
+    def _style(
+        self, spec: QuestionSpec, profile: SubjectProfile, version: CurriculumVersionRow
+    ) -> QuestionStyle | None:
+        """The style the spec names, from the course's styles; ``None`` without one.
+
+        A course with figures turned off gets every style as text only (ADR-080).
+        """
+        if not spec.style_id or self._session is None:
+            return None
+        from app.styles import styles_for
+
+        style = next(
+            (row for row in styles_for(self._session, profile) if row.id == spec.style_id),
+            None,
+        )
+        if style is None or style.figure == "none":
+            return style
+        course = self._session.get(CourseRow, version.course_id)
+        if course is None or course.figures_enabled:
+            return style
+        return style.model_copy(
+            update={
+                "figure": "none",
+                "examples": tuple(
+                    example.model_copy(update={"figure": None}) for example in style.examples
+                ),
+            }
+        )
+
     def _round_target(
         self,
         spec: QuestionSpec,
         version: CurriculumVersionRow,
-        profile: SubjectProfile,
         examples: RoundExamples | None,
+        style: QuestionStyle | None,
     ) -> str:
         """The target block of a round spec: subtopic, library style, accepted examples."""
-        from app.styles import styles_for
-
         found = next(
             (
                 (topic, subtopic)
@@ -278,14 +477,6 @@ class BaseQuestionGenerator:
                 detail=f"Subtopic {spec.target_subtopic_id} is not in version {version.id}.",
             )
         topic, subtopic = found
-        style = (
-            next(
-                (row for row in styles_for(self._session, profile) if row.id == spec.style_id),
-                None,
-            )
-            if spec.style_id
-            else None
-        )
         return render_round_target(
             subtopic=subtopic,
             topic_name=topic.name,

@@ -80,6 +80,12 @@ def test_the_shipped_instruction_is_subject_neutral() -> None:
     lowered = instruction.lower()
     for word in ("python", "code", "program", "tests", "function", "print"):
         assert word not in lowered
+    # Nor one science's: no subject's constant, quantity or formula is the rule for all.
+    for physics_only in ("g = 9.80", "9.80 m/s^2", "0.5*m*v^2", "n*m", "kg*m/s", "physics"):
+        assert physics_only not in lowered
+    # Counts and pure numbers have their own precision rule, not "3 significant figures".
+    assert "plain integers (7 items, not 7.00)" in instruction
+    assert "relative_tolerance 0 and absolute_tolerance 0.001" in instruction
 
 
 # --- the draft schema ------------------------------------------------------------------------

@@ -277,7 +277,8 @@ def test_run_live_job_uses_the_aligned_generator(
     question = session.get(QuestionRow, job.question_id)
     assert question.live_generated and question.style_id == STYLE_A.id
     assert question.target_subtopic_id == env.while_loops.id
-    assert question.trust_provenance is not None
+    assert question.trust_provenance == "pending"  # unjudged: always waits (ADR-100)
+    assert client.calls == len(client.generation_calls), "a judge was called (ADR-100)"
     assert "Accepted: what does a while loop do?" in client.generation_calls[0]["prompt"]
 
     served = live.next_for_session(session, run.id)
@@ -327,3 +328,91 @@ def test_a_live_job_that_drops_every_draft_fails_with_a_reason(
     job = session.get(LiveQuestionJobRow, job.id)
     assert job.status is RoundStatus.FAILED
     assert job.error == "None of the drafts passed the professor's checks."
+
+
+def test_an_answer_that_leaves_only_repeats_starts_the_next_live_job(session, monkeypatch):
+    bank, setup = _live(session, monkeypatch)
+    _answer_everything(session, bank.run.id)
+
+    job = live.prepare_next(session, bank.run.id)
+    session.commit()
+
+    assert isinstance(job, LiveQuestionJobRow) and job.status is RoundStatus.QUEUED
+    assert (job.setup_id, job.subtopic_id) == (setup.id, bank.subtopic_ids[0])
+    # "Next question" then waits on that job rather than starting another.
+    assert live.next_for_session(session, bank.run.id).id == job.id
+    assert live.prepare_next(session, bank.run.id) is None
+    assert len(list(session.scalars(select(LiveQuestionJobRow)))) == 1
+
+
+def test_no_job_is_started_while_the_bank_has_an_unseen_question(session, monkeypatch):
+    bank, _ = _live(session, monkeypatch)
+
+    assert live.prepare_next(session, bank.run.id) is None
+    assert list(session.scalars(select(LiveQuestionJobRow))) == []
+
+
+def test_no_job_is_started_while_a_question_is_still_open(session, monkeypatch):
+    bank, _ = _live(session, monkeypatch, questions=0)
+    job = live.next_for_session(session, bank.run.id)
+    _finish(session, job)
+    live.next_for_session(session, bank.run.id)  # served, not yet answered
+    session.commit()
+
+    assert live.prepare_next(session, bank.run.id) is None
+
+
+def test_no_job_is_started_once_a_focused_run_reached_its_limit(session, monkeypatch):
+    bank, _ = _live(session, monkeypatch)
+    _answer_everything(session, bank.run.id)
+    bank.run.question_limit = 1
+    session.commit()
+
+    assert live.prepare_next(session, bank.run.id) is None
+    assert bank.run.ended_at is None
+
+
+def test_prefetch_commits_the_job_and_runs_it(session, engine, monkeypatch):
+    bank, _ = _live(session, monkeypatch)
+    _answer_everything(session, bank.run.id)
+    ran: list[int] = []
+    monkeypatch.setattr(live, "run_live_job", lambda job_id, **_: ran.append(job_id))
+
+    live.prefetch_next(
+        bank.run.id, session_factory=lambda: Session(engine, expire_on_commit=False)
+    )
+
+    session.expire_all()
+    (job,) = session.scalars(select(LiveQuestionJobRow))
+    assert ran == [job.id] and job.status is RoundStatus.QUEUED
+
+
+def test_prefetch_never_raises(session, engine, monkeypatch):
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("down")
+
+    monkeypatch.setattr(live, "prepare_next", boom)
+    live.prefetch_next(1, session_factory=lambda: Session(engine, expire_on_commit=False))
+
+
+def test_the_answer_route_queues_the_prefetch(session, monkeypatch):
+    from app.web.routes.api.schemas import AnswerRequest
+
+    bank, _ = _live(session, monkeypatch)
+    served = AdaptiveTrainingEngine(session).serve_next(bank.run.id)
+    session.commit()
+    submitted: list[tuple] = []
+
+    class Queue:
+        def submit(self, func, /, *args, **kwargs):
+            submitted.append((func, args))
+
+    students.answer_attempt(
+        session,
+        _learner(session, bank),
+        served.attempt.id,
+        AnswerRequest(answer="true"),
+        queue=Queue(),
+    )
+
+    assert submitted == [(live.prefetch_next, (bank.run.id,))]

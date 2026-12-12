@@ -6,7 +6,7 @@ Responsibility
     into the adaptive loop:
 
     1. weakness-weighted roulette picks a subtopic;
-    2. that subtopic's topic mastery picks a difficulty;
+    2. that subtopic's topic mastery picks a difficulty, one easier if the subtopic was missed;
     3. the cell's highest-priority question is served, and its priority drops;
     4. the score updates the topic's BKT state and every subtopic's weakness.
 
@@ -27,22 +27,31 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.adaptive.inventory import StudentBank
-from app.adaptive.scoring import ScoredAnswer, score_answer
+from app.adaptive.scoring import ScoredAnswer, chance_of_guessing, score_answer
 from app.adaptive.selection import (
     Candidate,
     choose_subtopic,
     difficulty_fallback_order,
+    difficulty_for,
     rank_candidates,
 )
-from app.adaptive.state import update_mastery, update_weakness
-from app.domain.enums import Difficulty, QuestionStatus
-from app.domain.mastery import TOPIC_ADVANCE_CEILING, difficulty_for_mastery
+from app.adaptive.state import hold_short_of_ceiling, update_mastery, update_weakness
+from app.assessment.catalog import retired_types
+from app.domain.enums import CurriculumItemStatus, Difficulty, QuestionStatus
+from app.domain.mastery import TOPIC_ADVANCE_CEILING, bkt_parameters_for
 from app.domain.questions import LOWEST_PRIORITY, Question
-from app.errors import CurriculumCompletedError, DomainRuleError, NoQuestionAvailableError
+from app.errors import (
+    CurriculumCompletedError,
+    DomainRuleError,
+    FocusCompletedError,
+    NoQuestionAvailableError,
+)
 from app.persistence.models import (
     LiveQuestionJobRow,
     QuestionRow,
+    QuestionVariantRow,
     StudentAttemptRow,
+    SubtopicRow,
     TrainingSessionRow,
 )
 from app.persistence.repositories import (
@@ -58,16 +67,62 @@ logger = logging.getLogger(__name__)
 
 #: A question generated live for one student may be served to that student while it
 #: waits for the professor. A reject (or a failed validation) withdraws it.
+#: Questions in a focused run (ADR-085): one topic, then the run ends.
+FOCUS_QUESTION_LIMIT = 10
+
 LIVE_SERVABLE_STATUSES = frozenset(
     {QuestionStatus.APPROVED, QuestionStatus.VALIDATION_PASSED, QuestionStatus.GENERATED}
 )
 
 
 def is_servable(question: QuestionRow) -> bool:
-    """Approved, or generated live and not yet withdrawn by the professor."""
+    """Approved, or generated live and not yet withdrawn by the professor; never a retired
+    type (ADR-087)."""
+    if question.question_type in retired_types():
+        return False
     if question.status == QuestionStatus.APPROVED:
         return True
     return bool(question.live_generated) and question.status in LIVE_SERVABLE_STATUSES
+
+
+class ServedCopy:
+    """A computed-figure question as one attempt shows it (ADR-080): the question row, with
+    the prompt and content of the copy the attempt was given. Everything else reads through to
+    the row, so a caller cannot tell it from a plain question.
+    """
+
+    def __init__(self, row: QuestionRow, variant: QuestionVariantRow) -> None:
+        self._row = row
+        self.variant = variant
+        self.prompt = variant.prompt
+        self.content = variant.content
+        self.reference_solution = variant.reference_solution
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._row, name)
+
+
+def variants_of(session: Session, question_id: int) -> list[QuestionVariantRow]:
+    """A computed-figure question's copies, in order; empty for any other question."""
+    return list(
+        session.scalars(
+            select(QuestionVariantRow)
+            .where(QuestionVariantRow.question_id == question_id)
+            .order_by(QuestionVariantRow.ordinal)
+        )
+    )
+
+
+def pick_variant(variants: list[QuestionVariantRow], attempt_id: int) -> QuestionVariantRow:
+    """The copy an attempt gets: fixed by the attempt's id, so consecutive attempts differ."""
+    return variants[attempt_id % len(variants)]
+
+
+def attempt_variant(session: Session, attempt: StudentAttemptRow) -> QuestionVariantRow | None:
+    """The copy ``attempt`` was served, if its question has copies."""
+    if attempt.variant_id is None:
+        return None
+    return session.get(QuestionVariantRow, attempt.variant_id)
 
 
 @dataclass(frozen=True)
@@ -91,7 +146,8 @@ class ServedQuestion:
     """A question handed to a student, and the attempt row recording that."""
 
     attempt: StudentAttemptRow
-    question: QuestionRow
+    #: A :class:`ServedCopy` when the question has computed-figure copies.
+    question: QuestionRow | ServedCopy
     #: True when the cell the roulette asked for was empty and the engine had to
     #: relax difficulty or redraw. Surfaced rather than hidden: a bank with gaps
     #: otherwise reads as a bank that chose these questions deliberately.
@@ -146,7 +202,30 @@ class AdaptiveTrainingEngine:
         resumed = self.resume(run)
         if resumed is not None:
             return resumed
+        self.end_if_limit_reached(run)
         return self.serve_plan(run, self.plan_draw(run))
+
+    def end_if_limit_reached(self, run: TrainingSessionRow) -> None:
+        """End a focused run that has served its question limit (ADR-085).
+
+        Checked only when a new question would be drawn, so the last one is still answered.
+
+        Raises:
+            FocusCompletedError: the run reached its limit and has been ended.
+        """
+        if not self.limit_reached(run):
+            return
+        self._runs.end(run)
+        raise FocusCompletedError(
+            "You have finished this practice.",
+            detail=f"Session {run.id} served its {run.question_limit} questions and has ended.",
+        )
+
+    def limit_reached(self, run: TrainingSessionRow) -> bool:
+        """Whether a focused run has served its question limit (ADR-085). Writes nothing."""
+        if run.question_limit is None:
+            return False
+        return self._attempts.next_ordinal(run.id) - 1 >= run.question_limit
 
     def open_run(self, training_session_id: int) -> TrainingSessionRow:
         """The session, refused if it has ended or lost its question set."""
@@ -177,8 +256,12 @@ class AdaptiveTrainingEngine:
         live = self._session.scalar(
             select(LiveQuestionJobRow.id).where(LiveQuestionJobRow.attempt_id == open_attempt.id)
         )
+        variant = attempt_variant(self._session, open_attempt)
         return ServedQuestion(
-            attempt=open_attempt, question=question, resumed=True, live=live is not None
+            attempt=open_attempt,
+            question=question if variant is None else ServedCopy(question, variant),
+            resumed=True,
+            live=live is not None,
         )
 
     def plan_draw(self, run: TrainingSessionRow) -> DrawPlan:
@@ -200,7 +283,16 @@ class AdaptiveTrainingEngine:
             )
 
         curriculum_version_id = self._sets.get(set_version_id).curriculum_version_id
-        if curriculum_version_id is None:
+        if run.focus_topic_id is not None:
+            # A focused run draws from its one topic's subtopics only, still weighted by
+            # weakness below; the curriculum walk is skipped.
+            pool = servable & self._topic_subtopic_ids(run.focus_topic_id)
+            if not pool:
+                raise NoQuestionAvailableError(
+                    "This topic has no question to serve yet.",
+                    detail=f"Set {set_version_id} holds no approved question for this topic.",
+                )
+        elif curriculum_version_id is None:
             # The curriculum this set was frozen against was later deleted.
             # There is nothing left to sequence against, so fall back to
             # pooling every servable subtopic as before.
@@ -236,7 +328,7 @@ class AdaptiveTrainingEngine:
                 continue
 
             mastery = self._state.mastery_for(run.student_id, topic_id)
-            requested = difficulty_for_mastery(mastery)
+            requested = difficulty_for(mastery, weights[subtopic_id])
 
             picked = self._pick_in_subtopic(
                 set_version_id, subtopic_id=subtopic_id, requested=requested, answered=answered
@@ -279,6 +371,17 @@ class AdaptiveTrainingEngine:
                 f"Every subtopic in set {set_version_id} was exhausted at every difficulty. "
                 "The coverage page names the gaps."
             ),
+        )
+
+    def _topic_subtopic_ids(self, topic_id: int) -> set[int]:
+        """The subtopics of one topic, deleted ones excluded."""
+        return set(
+            self._session.scalars(
+                select(SubtopicRow.id).where(
+                    SubtopicRow.topic_id == topic_id,
+                    SubtopicRow.review_status != CurriculumItemStatus.DELETED,
+                )
+            )
         )
 
     def _current_topic_pool(
@@ -405,6 +508,16 @@ class AdaptiveTrainingEngine:
         """
         set_version_id = run.set_version_id
         assert set_version_id is not None
+        if run.focus_topic_id is not None:
+            pool = candidates & self._topic_subtopic_ids(run.focus_topic_id)
+            if not pool:
+                return None
+            ordinal = self._attempts.next_ordinal(run.id)
+            rng = random.Random(f"{run.rng_seed}:{ordinal}")
+            weights = self._state.weaknesses_for(run.student_id, pool)
+            subtopic_id = choose_subtopic(weights, rng)
+            mastery = self._state.mastery_for(run.student_id, run.focus_topic_id)
+            return subtopic_id, difficulty_for(mastery, weights[subtopic_id]), mastery
         curriculum_version_id = self._sets.get(set_version_id).curriculum_version_id
         if curriculum_version_id is None:
             return None
@@ -419,8 +532,9 @@ class AdaptiveTrainingEngine:
                 continue
             ordinal = self._attempts.next_ordinal(run.id)
             rng = random.Random(f"{run.rng_seed}:{ordinal}")
-            subtopic_id = choose_subtopic(self._state.weaknesses_for(run.student_id, pool), rng)
-            return subtopic_id, difficulty_for_mastery(mastery), mastery
+            weights = self._state.weaknesses_for(run.student_id, pool)
+            subtopic_id = choose_subtopic(weights, rng)
+            return subtopic_id, difficulty_for(mastery, weights[subtopic_id]), mastery
         return None
 
     def _serve(
@@ -454,6 +568,12 @@ class AdaptiveTrainingEngine:
                 mastery_before=mastery,
             )
         )
+        # A computed-figure question: this attempt gets one copy, and is scored against it.
+        variants = variants_of(self._session, question.id)
+        variant = pick_variant(variants, attempt.id) if variants else None
+        if variant is not None:
+            attempt.variant_id = variant.id
+            self._session.flush()
         logger.info(
             "Session %s served question %s (subtopic %s, %s) as attempt %s.",
             run.id,
@@ -464,7 +584,7 @@ class AdaptiveTrainingEngine:
         )
         return ServedQuestion(
             attempt=attempt,
-            question=question,
+            question=question if variant is None else ServedCopy(question, variant),
             fallback_used=fallback_used,
             resumed=False,
             live=live,
@@ -487,10 +607,25 @@ class AdaptiveTrainingEngine:
             )
 
         row = self._questions.get(attempt.question_id)
-        scored = score_answer(Question.model_validate(row), answer)
+        question = Question.model_validate(row)
+        variant = attempt_variant(self._session, attempt)
+        if variant is not None:
+            # Scored against the key of the copy this attempt was shown.
+            question = question.model_copy(
+                update={
+                    "prompt": variant.prompt,
+                    "content": variant.content,
+                    "reference_solution": variant.reference_solution,
+                }
+            )
+        scored = score_answer(question, answer)
 
         mastery_before, mastery_after = self._update_mastery(
-            student_id=attempt.student_id, topic_id=row.topic_id, score=scored.score
+            student_id=attempt.student_id,
+            topic_id=row.topic_id,
+            score=scored.score,
+            difficulty=row.difficulty,
+            chance=chance_of_guessing(question),
         )
         self._update_weaknesses(
             student_id=attempt.student_id,
@@ -522,16 +657,25 @@ class AdaptiveTrainingEngine:
         )
 
     def _update_mastery(
-        self, *, student_id: int, topic_id: int | None, score: float
+        self,
+        *,
+        student_id: int,
+        topic_id: int | None,
+        score: float,
+        difficulty: Difficulty | str | None,
+        chance: float | None,
     ) -> tuple[float | None, float | None]:
-        """Fold one score into the question's topic. No topic, no update."""
+        """Fold one score into the question's topic, weighed by its difficulty (ADR-098).
+        No topic, no update."""
         if topic_id is None:
             # A question that outlived its topic. The weakness update below still
             # applies, so the answer is not wasted.
             logger.warning("Scored an answer for a question with no topic; mastery unchanged.")
             return None, None
         before = self._state.mastery_for(student_id, topic_id)
-        after = update_mastery(before, score)
+        after = hold_short_of_ceiling(
+            before, update_mastery(before, score, bkt_parameters_for(difficulty, chance))
+        )
         self._state.record_mastery(student_id, topic_id, after)
         return before, after
 

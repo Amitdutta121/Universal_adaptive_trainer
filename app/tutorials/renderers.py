@@ -16,6 +16,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from app.domain.enums import TutorialRenderer
+from app.figures.schema import MERMAID_KINDS, mermaid_problems
 from app.tutorials.tools.python_trace import TraceStep
 
 # ------------------------------------------------------------------ payloads
@@ -102,20 +103,79 @@ _CONTRACTS: dict[TutorialRenderer, type[BaseModel]] = {
     TutorialRenderer.VIDEO_CLIP: VideoClipPayload,
 }
 
-#: First keyword of every Mermaid diagram type a tutorial may use.
-_MERMAID_KINDS = (
-    "flowchart",
-    "graph",
-    "sequenceDiagram",
-    "classDiagram",
-    "stateDiagram",
-    "stateDiagram-v2",
-    "erDiagram",
-    "mindmap",
-    "timeline",
+
+#: How each renderer really works, for the model that drafts recipes: what the block writer
+#: fills in, what the student sees, and the limits. The writer always answers in the renderer's
+#: fixed structure, so a recipe prompt never names fields or output keys. Keep each entry true
+#: to the payload model above and to its component in ``frontend/src/components/tutorial/``.
+RENDERER_GUIDE: dict[TutorialRenderer, str] = {
+    TutorialRenderer.MARKDOWN: (
+        "The writer fills one Markdown text. Shown: headings, paragraphs, bold and italic, "
+        "bulleted and numbered lists, tables, inline code and fenced code blocks (shown as "
+        "text, never run, so never show what code prints: that would be the writer's guess; "
+        "use the code stepper for real output). Not shown: images, raw HTML, LaTeX maths "
+        "(write formulas as plain text or code)."
+    ),
+    TutorialRenderer.MERMAID: (
+        "The writer fills Mermaid source and a one-sentence plain-text caption. It draws "
+        "labelled boxes and the links between them (steps, decisions, states, parts, order), "
+        "laid out automatically; it cannot draw geometry: no directions, angles, lengths, "
+        "positions, force or vector arrows, free-body diagrams, graphs of functions or "
+        "circuits (use html with an inline SVG for those). Diagram types: "
+        f"{', '.join(MERMAID_KINDS)}. No click handlers, links, style or classDef lines, "
+        "%% comments or backslash escapes. Every node has a short plain id and its text in double "
+        'quotes, declared once (A["do x (if y < 3)"], B{"x > 0?"}); edges join the ids '
+        '(A --> B, B -- "yes" --> C), never quoted text. Parentheses or symbols in a label '
+        "outside quotes break the diagram; a line break inside a label is <br>, never \\n. "
+        "The caption is plain text: no Mermaid syntax or entity codes. Readable up to about "
+        "12 nodes."
+    ),
+    TutorialRenderer.CHARTJS: (
+        "The writer fills a chart type (bar, line, pie, doughnut or scatter), category labels, "
+        "one or more datasets (a name and one number per label) and a one-sentence caption. "
+        "There are no axis titles, annotations, colours or text inside the chart, and a chart "
+        "always needs at least one dataset: it cannot be text alone."
+    ),
+    TutorialRenderer.HTML: (
+        "The writer fills one whole HTML document with inline CSS and JavaScript, run in a "
+        "sandboxed frame: no network, no external scripts, fonts or images (data: URLs only), "
+        "no storage, no forms that submit. It is loaded headless first and any console error "
+        "fails the block. The frame starts 320px tall; to fit its content the page must post "
+        "window.parent.postMessage({type: 'tutorial-block-resize', height: "
+        "document.documentElement.scrollHeight}, '*') after it draws. Keep it small: one idea, "
+        "one interaction."
+    ),
+    TutorialRenderer.VIDEO_CLIP: (
+        "No writer: the system picks the stretch of the course's own lecture video that "
+        "explains the subtopic and plays it. Needs tool video_clip, an empty prompt, and "
+        "guidance level worked only."
+    ),
+}
+
+#: The python_trace stepper, which is html the writer never writes.
+STEPPER_GUIDE = (
+    "Tool python_trace (renderer html) makes a fixed step-through page: the writer fills only a "
+    "title, a short Python program and one-sentence notes on chosen line numbers. The system "
+    "runs the program, records every step, and draws Back/Next buttons, the code with the "
+    "current line highlighted, the variables and the printed output. Nothing else can be added "
+    "to the page: no extra controls, inputs, panels or explanations beyond the notes. The "
+    "program must run to the end without error: at most about 15 lines, no input(), no "
+    "imports, no files, no placeholders or blanks. Guidance changes only the notes (worked: a "
+    "note on every important line; faded: notes on the first lines only, the rest left for "
+    "the student to predict); the program is always complete, and there is no cue form. The "
+    "recipe's inputs include code, and its checks are html_loads and trace_matches."
 )
-#: Mermaid directives that reach outside the diagram: links, callbacks, init overrides.
-_MERMAID_FORBIDDEN = re.compile(r"^\s*(click|%%\{)|javascript:|<script", re.IGNORECASE | re.M)
+
+
+def writer_guide(renderer: TutorialRenderer, *, stepper: bool) -> str:
+    """The one entry the block writer needs, so its block fits what is drawn."""
+    return STEPPER_GUIDE if stepper else RENDERER_GUIDE[renderer]
+
+
+def renderer_guide() -> str:
+    """Every renderer's entry and the stepper's, as one block of the recipe drafter's prompt."""
+    lines = [f"- {renderer.value}: {text}" for renderer, text in RENDERER_GUIDE.items()]
+    return "\n".join([*lines, f"- code stepper: {STEPPER_GUIDE}"])
 
 
 def payload_problems(renderer: TutorialRenderer, payload: dict[str, Any]) -> list[str]:
@@ -129,21 +189,7 @@ def payload_problems(renderer: TutorialRenderer, payload: dict[str, Any]) -> lis
         ]
     problems: list[str] = []
     if renderer is TutorialRenderer.MERMAID:
-        source = payload["mermaid"].strip()
-        first = source.split(None, 1)[0] if source else ""
-        if first not in _MERMAID_KINDS:
-            problems.append(
-                f"the diagram must start with a Mermaid diagram type ({', '.join(_MERMAID_KINDS)})"
-            )
-        if _MERMAID_FORBIDDEN.search(source):
-            problems.append("the diagram may not use click, init directives, links or scripts")
-        if '\\"' in source:
-            # Mermaid has no backslash escapes: A["\"x\""] does not parse, and the student
-            # would see the source instead of the diagram.
-            problems.append(
-                'labels may not contain \\" (Mermaid has no escapes); write A["label"], '
-                "and #quot; for a quote inside a label"
-            )
+        problems.extend(mermaid_problems(payload["mermaid"]))
     return problems
 
 

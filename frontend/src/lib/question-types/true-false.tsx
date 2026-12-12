@@ -1,17 +1,13 @@
 "use client";
 
-import { ReviewChip } from "@/app/courses/[courseId]/review/components/review-primitives";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import type {
   AnswerInputProps,
-  AuthoringReviewProps,
   QuestionTypeUI,
   ReviewContentProps,
 } from "./registry";
-import { ExplanationPanel } from "./review-panels";
+import { NoReviewerExtras } from "./review-panels";
 
 const ANSWER_LABEL = "True or false";
 
@@ -67,34 +63,6 @@ function TrueFalseReview({ content, submittedAnswer }: ReviewContentProps) {
   );
 }
 
-function TrueFalseAuthoringReview({ detail }: AuthoringReviewProps) {
-  const content = detail.content ?? {};
-  const correct = typeof content.correct_answer === "boolean" ? content.correct_answer : null;
-  return (
-    <div className="space-y-4">
-      <Card className="review-panel border">
-        <CardHeader>
-          <CardTitle>Answer</CardTitle>
-          <CardDescription>Compact key for the binary claim.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap items-center gap-2">
-            <ReviewChip tone={correct === true ? "ok" : "muted"}>True</ReviewChip>
-            <ReviewChip tone={correct === false ? "ok" : "muted"}>False</ReviewChip>
-            <Separator orientation="vertical" className="hidden h-4 sm:block" />
-            <span className="text-[var(--review-muted)] text-xs">
-              {typeof correct === "boolean"
-                ? "boolean answer recorded"
-                : "answer missing"}
-            </span>
-          </div>
-        </CardContent>
-      </Card>
-      <ExplanationPanel detail={detail} />
-    </div>
-  );
-}
-
 export const trueFalse: QuestionTypeUI = {
   kind: "discrete",
   label: "True / false",
@@ -102,5 +70,5 @@ export const trueFalse: QuestionTypeUI = {
   answerLabel: ANSWER_LABEL,
   AnswerInput: TrueFalseAnswerInput,
   ReviewContent: TrueFalseReview,
-  AuthoringReview: TrueFalseAuthoringReview,
+  AuthoringReview: NoReviewerExtras,
 };

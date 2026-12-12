@@ -37,8 +37,13 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, Query, Request, status
 from fastapi.responses import JSONResponse
+from sqlalchemy import select
 
 from app.adaptive import AdaptiveTrainingEngine
+from app.adaptive.inventory import StudentBank, is_live_set
+from app.adaptive.service import FOCUS_QUESTION_LIMIT, attempt_variant
+from app.assessment.run import RunCodeOut, RunCodeRequest, run_student_code
+from app.assessment.serving import student_payload
 from app.auth.backend import current_active_user
 from app.coverage import get_prod_question_set, get_taxonomy_question_set
 from app.domain.enums import RoundStatus
@@ -47,22 +52,27 @@ from app.errors import (
     ActiveSessionExistsError,
     AdaptiveTrainerError,
     DomainRuleError,
+    FocusCompletedError,
     NoQuestionAvailableError,
     NotFoundError,
     QuestionGeneratingError,
 )
-from app.generation.live import next_for_session, run_live_job
+from app.generation.live import next_for_session, prefetch_next, run_live_job
 from app.generation.refill import plan_refill, schedule_refill
 from app.jobs.queue import JobQueue, JobQueueDep
 from app.persistence.models import (
     LiveQuestionJobRow,
     StudentAttemptRow,
     StudentRow,
+    StudentTopicMasteryRow,
+    TopicRow,
     TrainingSessionRow,
 )
 from app.persistence.repositories import (
     CurriculumRepository,
+    QuestionRepository,
     QuestionSetRepository,
+    QuestionSetupRepository,
     StudentAttemptRepository,
     StudentRepository,
     StudentStateRepository,
@@ -75,6 +85,8 @@ from app.web.routes.api.schemas import (
     AnsweredOut,
     AnswerRequest,
     AttemptOut,
+    ClassroomSyllabusOut,
+    ClassroomTopicOut,
     ClassSummaryOut,
     ClassTrendAttemptOut,
     ClassWeaknessCellOut,
@@ -278,6 +290,63 @@ def get_taxonomy_classroom(session: DbSession, curriculum_version_id: int) -> Qu
 def get_question_set(session: DbSession, set_version_id: int) -> QuestionSetOut:
     """One frozen set, public so an anonymous join link can describe itself."""
     return QuestionSetOut.from_row(QuestionSetRepository(session).get(set_version_id))
+
+
+@router.get("/question-sets/{set_version_id}/syllabus", response_model=ClassroomSyllabusOut)
+def classroom_syllabus(
+    session: DbSession, learner: Learner, set_version_id: int
+) -> ClassroomSyllabusOut:
+    """The classroom's topics, for Learn on one topic (ADR-085).
+
+    Public like the join lobby. With the learner's token, each topic carries their mastery.
+    Subtopics are not listed: within a topic the engine picks them by weakness. A topic is
+    available when the set can serve one of its subtopics, or when the classroom writes
+    questions live and the setup has a style approved for one.
+    """
+    frozen = QuestionSetRepository(session).get(set_version_id)
+    if frozen.curriculum_version_id is None:
+        raise NotFoundError("This classroom has no syllabus.")
+    questions = StudentBank(session).questions(set_version_id)
+    writable: set[int] = set()
+    if is_live_set(frozen):
+        setup = QuestionSetupRepository(session).current(frozen.curriculum_version_id)
+        if setup is not None:
+            writable = {int(key) for key, styles in (setup.approved_styles or {}).items() if styles}
+    mastery: dict[int, float] = {}
+    if learner is not None:
+        mastery = {
+            row.topic_id: row.p_known
+            for row in session.scalars(
+                select(StudentTopicMasteryRow).where(
+                    StudentTopicMasteryRow.student_id == learner.id
+                )
+            )
+        }
+    version = CurriculumRepository(session).get_with_tree(frozen.curriculum_version_id)
+    topics = []
+    for topic in version.topics:
+        subtopic_ids = {sub.id for sub in topic.subtopics}
+        count = sum(1 for q in questions if subtopic_ids & set(q.subtopic_ids))
+        topics.append(
+            ClassroomTopicOut(
+                id=topic.id,
+                name=topic.name,
+                question_count=count,
+                available=count > 0 or bool(subtopic_ids & writable),
+                mastery=mastery.get(topic.id),
+            )
+        )
+    return ClassroomSyllabusOut(
+        set_version_id=set_version_id, question_limit=FOCUS_QUESTION_LIMIT, topics=topics
+    )
+
+
+def _focus_topic(session: DbSession, frozen, topic_id: int) -> TopicRow:
+    """The topic a focused run learns, which must be in the classroom's syllabus."""
+    topic = session.get(TopicRow, topic_id)
+    if topic is None or topic.curriculum_version_id != frozen.curriculum_version_id:
+        raise NotFoundError(f"Topic {topic_id} is not in this classroom.")
+    return topic
 
 
 @router.get(
@@ -631,19 +700,29 @@ def start_training_session(
                 "corrupt the mastery estimate."
             ),
         )
+    focus = (
+        _focus_topic(session, frozen, payload.focus_topic_id)
+        if payload.focus_topic_id is not None
+        else None
+    )
     row = TrainingSessionRepository(session).create(
         student_id=student.id,
         set_version_id=frozen.id,
         # Bounded to stay comfortably inside a SQLite INTEGER, and only ever used
         # to seed selection -- nothing here is a security decision.
         rng_seed=secrets.randbelow(2**31),
+        focus_topic_id=focus.id if focus else None,
+        question_limit=FOCUS_QUESTION_LIMIT if focus else None,
     )
     session.commit()
     logger.info(
         "Started training session %s for student %s on set %s.", row.id, student.id, frozen.id
     )
     return TrainingSessionOut.from_row(
-        row, student_name=student.display_name, set_label=frozen.label
+        row,
+        student_name=student.display_name,
+        set_label=frozen.label,
+        focus_topic_name=focus.name if focus else None,
     )
 
 
@@ -758,6 +837,10 @@ def _next_or_generate(
 ) -> ServedQuestionOut | JSONResponse:
     try:
         result = next_for_session(session, training_session_id, force=force)
+    except FocusCompletedError as exc:
+        # The engine ended the run; keep that, then tell the client the practice is done.
+        session.commit()
+        return _error_response(exc, background_tasks)
     except NoQuestionAvailableError as exc:
         if plan_refill(session, training_session_id) is not None:
             background_tasks.add_task(schedule_refill, training_session_id)
@@ -812,9 +895,30 @@ def answer_attempt(
         session, result.attempt, mastery=result.mastery_after, live=_live(request, queue)
     )
     session.commit()
+    if queue is not None and result.attempt.session_id is not None:
+        # Write the next question while the student reads this result.
+        queue.submit(prefetch_next, result.attempt.session_id)
     out = AnsweredOut.from_result(result)
     out.tutorial_blocks = [StudentTutorialBlockOut.model_validate(block) for block in blocks]
     return out
+
+
+@router.post("/attempts/{attempt_id}/run", response_model=RunCodeOut)
+def run_attempt_code(
+    session: DbSession, learner: Learner, attempt_id: int, payload: RunCodeRequest
+) -> RunCodeOut:
+    """Run the student's program for an open Python code question; nothing is scored."""
+    attempt = _own_attempt(session, learner, attempt_id)
+    if attempt.score is not None:
+        raise DomainRuleError("This question has already been answered.")
+    question = QuestionRepository(session).get(attempt.question_id)
+    view = student_payload(
+        blueprint_id=question.blueprint_id,
+        question_type=question.question_type,
+        content=question.content,
+        seed=attempt.id,
+    )
+    return run_student_code(view, payload.code, payload.stdin)
 
 
 @router.get("/attempts/{attempt_id}", response_model=AttemptOut)
@@ -840,7 +944,41 @@ def review_attempt(session: DbSession, learner: Learner, attempt_id: int) -> Que
 
     # Attempt ownership pins the reviewed question; the student page carries no
     # instructor course filter. Use the explicit scope added by the course API.
-    return get_question(session, course=None, question_id=attempt.question_id)
+    detail = get_question(session, course=None, question_id=attempt.question_id)
+    # The program and the other copies' keys are the professor's (ADR-080).
+    detail = detail.model_copy(update={"figure_copies": [], "figure_program": None})
+    variant = attempt_variant(session, attempt)
+    if variant is None:
+        return detail
+    # A computed-figure question (ADR-080): show the copy this student answered, with its own
+    # key. The checks, attempts and judge notes describe a different copy, so they are left out.
+    from app.question_types import figure_view
+
+    return detail.model_copy(
+        update={
+            "question": type(detail.question).model_validate(
+                {
+                    **detail.question.model_dump(),
+                    "prompt": variant.prompt,
+                    "figure": figure_view(variant.content),
+                }
+            ),
+            "reference_solution": variant.reference_solution,
+            "content": variant.content,
+            "validation_checks": [],
+            "generation_attempts": [],
+            "pedagogical_eval": None,
+            "pedagogical_error_message": None,
+            "custom_results": [],
+            "judge_trust": None,
+            "personalization": None,
+            "original_prompt": None,
+            "original_reference_solution": None,
+            "original_tests": None,
+            "reviews": [],
+            "borderline_notes": [],
+        }
+    )
 
 
 @router.post("/training-sessions/{training_session_id}/end", response_model=TrainingSessionOut)
@@ -859,4 +997,10 @@ def _session_out(session: DbSession, training_session_id: int) -> TrainingSessio
     label = None
     if row.set_version_id is not None:
         label = QuestionSetRepository(session).get(row.set_version_id).label
-    return TrainingSessionOut.from_row(row, student_name=student.display_name, set_label=label)
+    focus = session.get(TopicRow, row.focus_topic_id) if row.focus_topic_id else None
+    return TrainingSessionOut.from_row(
+        row,
+        student_name=student.display_name,
+        set_label=label,
+        focus_topic_name=focus.name if focus else None,
+    )

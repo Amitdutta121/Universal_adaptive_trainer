@@ -231,28 +231,131 @@ def _open_pdf(data: bytes) -> pymupdf.Document:
 def _page_chunks(doc: pymupdf.Document, toc: list[tuple[int, int, str]]) -> list[ParsedChunk]:
     """Each page's paragraphs, packed into chunks of up to :data:`MAX_FALLBACK_CHARS`.
 
-    A single paragraph longer than that stays whole; the embedder truncates it.
+    A section that starts mid-page owns only the paragraphs from its heading on, and a chunk
+    never spans two sections (:func:`_anchor_outline`). A single paragraph longer than the
+    limit stays whole; the embedder truncates it.
     """
-    paths = _outline_paths(toc)
+    raw = [
+        [b for b in doc[index].get_text("dict", sort=True)["blocks"] if b.get("type") == 0]
+        for index in range(doc.page_count)
+    ]
+    body = _body_size(raw)
+    pages = [_page_blocks(blocks, body) for blocks in raw]
+    anchors = _anchor_outline(_outline_paths(toc), pages)
     chunks: list[ParsedChunk] = []
-    for index in range(doc.page_count):
+    heading_path: tuple[str, ...] = ()
+    for index, blocks in enumerate(pages):
         page = index + 1
-        heading_path = _path_at_page(paths, page)
-        # PyMuPDF's text blocks are its paragraphs; block type 1 is an image.
-        paragraphs = [
-            " ".join(str(block[4]).split())
-            for block in doc[index].get_text("blocks", sort=True)
-            if block[6] == 0
-        ]
         buffer = ""
-        for paragraph in filter(None, paragraphs):
-            if buffer and len(buffer) + len(paragraph) + 2 > MAX_FALLBACK_CHARS:
+        for slot, block in enumerate(blocks):
+            path = anchors.get((index, slot), heading_path)
+            if path != heading_path:
+                if buffer:
+                    chunks.append(ParsedChunk(buffer, page, page, heading_path))
+                    buffer = ""
+                heading_path = path
+            if not block.text:
+                continue
+            if buffer and len(buffer) + len(block.text) + 2 > MAX_FALLBACK_CHARS:
                 chunks.append(ParsedChunk(buffer, page, page, heading_path))
                 buffer = ""
-            buffer = f"{buffer}\n\n{paragraph}" if buffer else paragraph
+            buffer = f"{buffer}\n\n{block.text}" if buffer else block.text
         if buffer:
             chunks.append(ParsedChunk(buffer, page, page, heading_path))
     return chunks
+
+
+@dataclass(frozen=True)
+class _Block:
+    text: str
+    #: Larger than the body text, or bold: a block an outline title may be matched to.
+    heading_like: bool
+
+
+#: Leading section numbering ("5.4", "5.4.", "Chapter 3") ignored when matching a title.
+_NUMBERING = re.compile(r"^(?:chapter\s+)?\d+(?:\.\d+)*\.?\s+")
+_BOLD = 16
+#: How many pages from the one an outline entry names its heading is looked for in.
+_TITLE_WINDOW_PAGES = 2
+
+
+def _title_key(text: str) -> str:
+    return _NUMBERING.sub("", _normalise(text))
+
+
+def _visible_spans(block: dict) -> list[dict]:
+    return [s for line in block["lines"] for s in line["spans"] if s["text"].strip()]
+
+
+def _body_size(raw: list[list[dict]]) -> float:
+    """The font size most of the document's characters are set in (measured book-wide: a
+    page of code is mostly a smaller monospace, which would make its running header look
+    like a heading)."""
+    weight: dict[float, int] = {}
+    for blocks in raw:
+        for block in blocks:
+            for span in _visible_spans(block):
+                size = round(span["size"], 1)
+                weight[size] = weight.get(size, 0) + len(span["text"])
+    return max(weight, key=weight.__getitem__) if weight else 0.0
+
+
+def _page_blocks(blocks: list[dict], body: float) -> list[_Block]:
+    """A page's text blocks (PyMuPDF's paragraphs) in reading order, with heading styling."""
+    spans = [_visible_spans(b) for b in blocks]
+    out: list[_Block] = []
+    for block, group in zip(blocks, spans, strict=True):
+        # Spans of one line abut; lines are separate (as the "blocks" text has them).
+        lines = ("".join(s["text"] for s in line["spans"]) for line in block["lines"])
+        text = " ".join(" ".join(lines).split())
+        heading = bool(group) and (
+            max(s["size"] for s in group) > body + 0.5 or all(s["flags"] & _BOLD for s in group)
+        )
+        out.append(_Block(text, heading))
+    return out
+
+
+def _anchor_outline(
+    paths: list[_OutlinePath], pages: list[list[_Block]]
+) -> dict[tuple[int, int], tuple[str, ...]]:
+    """Where each outline entry's section starts, as (page index, block index) -> its path.
+
+    An entry is placed at the first heading-styled block, at or after the previous entry,
+    whose text is its title (section numbers ignored): within :data:`_TITLE_WINDOW_PAGES`
+    of the page the outline names or, for an outline whose entries mostly name one page,
+    anywhere after the previous entry. An entry whose title is not found starts at the top
+    of the page the outline names, as before.
+    """
+    order = [(p, b) for p, blocks in enumerate(pages) for b in range(len(blocks))]
+    keys = [_title_key(pages[p][b].text) if pages[p][b].heading_like else None for p, b in order]
+    # First block index at or after each page; a page with no text points at the next one.
+    page_start = [len(order)] * (len(pages) + 1)
+    for i in range(len(order) - 1, -1, -1):
+        page_start[order[i][0]] = i
+    for p in range(len(pages) - 1, -1, -1):
+        page_start[p] = min(page_start[p], page_start[p + 1])
+    anchors: dict[tuple[int, int], tuple[str, ...]] = {}
+    # An outline whose entries mostly name one page (every bookmark at page 1) gives no page
+    # to trust: its titles are searched for anywhere after the previous one. Otherwise only
+    # near the named page, so a title like "Introduction" is not taken from a later chapter.
+    declared_pages = [entry.page for entry in paths]
+    degenerate = bool(paths) and (
+        max(declared_pages.count(p) for p in set(declared_pages)) > len(paths) / 2
+    )
+    cursor = 0
+    for entry in paths:
+        title = _title_key(entry.title)
+        declared = page_start[min(max(entry.page - 1, 0), len(pages))]
+        window_end = page_start[min(max(entry.page - 1, 0) + _TITLE_WINDOW_PAGES, len(pages))]
+        start, end = (cursor, len(order)) if degenerate else (max(cursor, declared), window_end)
+        found = next((i for i in range(start, end) if keys[i] == title), None)
+        if found is None:
+            if entry.page < 1 or declared >= len(order) or declared < cursor:
+                continue
+            found = declared
+        cursor = found
+        anchors[order[found]] = entry.path
+    return anchors
 
 
 def _docling_artifacts() -> str | None:

@@ -24,6 +24,10 @@ export function DifficultyBadge({ difficulty }: { difficulty: Difficulty }) {
   );
 }
 
-export function TypeBadge({ label }: { label: string }) {
-  return <Badge variant="secondary">{label}</Badge>;
+export function TypeBadge({ label, mono = false }: { label: string; mono?: boolean }) {
+  return (
+    <Badge variant="secondary" className={mono ? "font-mono" : undefined}>
+      {label}
+    </Badge>
+  );
 }

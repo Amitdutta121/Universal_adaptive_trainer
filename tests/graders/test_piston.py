@@ -208,7 +208,9 @@ def test_fork_bomb_is_contained(piston: PistonExecutor) -> None:
     )
     result = run(piston, bomb, timeout_s=2)
     assert result.exit_code is None
-    assert result.timed_out
+    # Contained either way: the forks trip the clock or the memory cap first, depending on
+    # load, and both kill the whole job.
+    assert result.timed_out or "memory limit" in result.stderr, result
     _assert_healthy(piston)
 
 
@@ -314,3 +316,41 @@ def test_timeout_parity_with_local_executor(piston: PistonExecutor) -> None:
     local = run(local_module.LocalExecutor(), source, timeout_s=1)
     sandboxed = run(piston, source, timeout_s=1)
     assert (sandboxed.exit_code, sandboxed.timed_out) == (local.exit_code, local.timed_out)
+
+
+# --- a test suite runs in one job -----------------------------------------------------------
+
+
+class _Counting:
+    def __init__(self, inner: Executor) -> None:
+        self.inner = inner
+        self.calls = 0
+
+    def run(self, request: RunRequest) -> RunResult:
+        self.calls += 1
+        return self.inner.run(request)
+
+
+def test_a_suite_runs_in_one_sandbox_job_like_one_job_per_case(piston: PistonExecutor) -> None:
+    from graders.python import PythonTestCase, run_python, run_tests
+
+    source = "import numpy as np\nxs = np.array([int(t) for t in input().split()])\n"
+    cases = [
+        PythonTestCase(stdin="1 2 3", stdout="6", assert_code="print(xs.sum())"),
+        PythonTestCase(stdin="4", assert_code="assert xs.sum() == 5"),
+        PythonTestCase(stdin="", assert_code="import sys; sys.exit(2)"),
+        PythonTestCase(
+            stdin="7", stdout="7", assert_code="print(open(__file__).read().count('xs'))"
+        ),
+    ]
+    counting = _Counting(piston)
+    outcome = run_tests(counting, source, cases, 5)
+    assert counting.calls == 1
+    alone = [run_python(piston, source + "\n" + (c.assert_code or ""), c.stdin, 5) for c in cases]
+    for batched, single in zip(outcome.results, alone, strict=True):
+        assert (batched.stdout, batched.stderr, batched.exit_code, batched.timed_out) == (
+            single.stdout,
+            single.stderr,
+            single.exit_code,
+            single.timed_out,
+        )

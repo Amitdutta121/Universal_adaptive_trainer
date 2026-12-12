@@ -20,7 +20,14 @@ from app.errors import (
     NotFoundError,
 )
 from app.evaluation.judge_prompts import effective_rubric_version, resolve_system_prompts
-from app.evaluation.prompts import JudgeContext, build_user_prompt
+from app.evaluation.prompts import (
+    JudgeContext,
+    build_user_prompt,
+    has_figure,
+    judge_stimulus_fields,
+    with_figure_guide,
+    with_figure_rubric,
+)
 from app.evaluation.schema import (
     RESPONSE_MODEL_FOR,
     DifficultyVerdict,
@@ -61,7 +68,7 @@ def build_judge_context(session: Session, question: Question) -> JudgeContext:
     """
     retrieval = SourceRetrieval(session)
     content = question.content or {}
-    artifact = {
+    artifact: dict[str, object] = {
         "prompt": question.prompt,
         "question_type": question.question_type.value if question.question_type else None,
         "difficulty": question.difficulty.value,
@@ -69,10 +76,15 @@ def build_judge_context(session: Session, question: Question) -> JudgeContext:
         "tests": question.tests,
         "content": content,
     }
+    if question.blueprint_id is not None:
+        artifact["blueprint_id"] = question.blueprint_id
+    # Judges read stimuli and figures as text (ADR-080, ADR-086); the raw spec (or a stored
+    # file key) moves out of ``content`` so each is given once.
+    artifact.update(judge_stimulus_fields(content))
     sources = []
     for chunk_id in _source_chunk_ids(question):
-        chunk = retrieval.get_chunk(chunk_id)
-        sources.append({"chunk_id": chunk_id, "citation": chunk.citation(), "text": chunk.text})
+        chunk, text = retrieval.grounding(chunk_id)
+        sources.append({"chunk_id": chunk_id, "citation": chunk.citation(), "text": text})
 
     version = CurriculumRepository(session).get_with_tree(question.curriculum_version_id)
     taxonomy = [
@@ -196,6 +208,7 @@ class PedagogicalJudge:
         """
         model = self._client.description
         prompts, rubric_version = self._panel(question)
+        rubric_version = with_figure_rubric(rubric_version, figure=has_figure(question.content))
         # Read per call, not at construction: the panel is configuration, and a judge
         # built before a settings change must not keep running the old one.
         panel = enabled_metrics()
@@ -228,12 +241,13 @@ class PedagogicalJudge:
         question_type: str,
         section_text: str,
         citation: str,
+        target: str | None = None,
     ) -> tuple[bool | None, str]:
         """Whether this lesson can support a question of this difficulty and type.
 
-        The generatability judge sees the section, the difficulty, and the type,
-        not a question. ``None`` means it could not answer. The caller generates
-        anyway, so a judge outage does not skip the cell.
+        The generatability judge sees the section, the difficulty, the type and, for a round
+        target, the skill it must assess (``target``); not a question. ``None`` means it
+        could not answer. The caller generates anyway, so a judge outage does not skip the cell.
         """
         profile = profile_for_version(self._session, curriculum_version_id)
         if profile.personal_key not in self._panels:
@@ -249,6 +263,7 @@ class PedagogicalJudge:
             claimed_taxonomy={},
             requested_difficulty=difficulty,
             requested_question_type=question_type,
+            requested_target=target,
         )
         prompt = build_user_prompt(JudgeMetricId.GENERATABILITY, context)
         system = prompts[JudgeMetricId.GENERATABILITY]
@@ -269,6 +284,8 @@ class PedagogicalJudge:
         self, metric: JudgeMetricId, context: JudgeContext, question: Question, system: str
     ) -> MetricResult:
         """One judge, retried on transport and shape failures alike."""
+        if metric is JudgeMetricId.ISSUES:
+            system = with_figure_guide(system, figure=has_figure(question.content))
         system = self._compose(metric, question, system)
         prompt = build_user_prompt(metric, context)
         last_detail = "unknown"

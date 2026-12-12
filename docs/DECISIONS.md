@@ -2958,3 +2958,777 @@ in the prompt.
 **Consequences.** No schema change or migration; plain-text prompts render as before. A literal
 `$` pair in prose would render as math, so the rules ask for `\$5`. The alternative, structured
 `task` / `requirements` fields, was not adopted: it needs a schema change for every question type.
+
+## ADR-074 — A course is created by name, then set up by chatting with the course assistant
+
+**Status:** accepted. Amends the "subject, then question types" creation step of ADR-054.
+
+**Context.** The New course dialog asked for a subject, but only Intro Python had a style
+library, so every other choice was "Coming soon": a question with one possible answer. The
+course assistant already had the tools to draft curricula and recipes.
+
+**Decision.**
+- The dialog asks for a name and an optional description, then opens the course's assistant
+  page (`/courses/{id}/assistant`): saved chats, the conversation, and the setup steps, each of
+  which can be handed to the assistant. The side panel on every other course page shows the same
+  conversation (`AgentProvider`). The server stores the legacy subject until the assistant sets
+  one.
+- `PATCH /api/courses/{id}` accepts `subject` while the course has no questions and no styles of
+  its own (both are stored under the subject's key, ADR-056); without `question_types` the course
+  takes the new subject's defaults. The agent's `set_course_subject` calls it behind approval.
+- `draft_style` (`app/styles/drafting.py`) drafts a style from the professor's words and runs the
+  course-style checks on it, with one repair retry. It saves nothing; `save_style` saves on
+  approval. A custom course's styles use the prefix `c<course id>`; a course with a library uses
+  the library's prefix.
+- The agent's instructions carry the new-course workflow. Drafts (curricula, styles, recipes)
+  stay in the chat; only an approved one becomes structured rows.
+
+**Consequences.** Subjects without a library are usable once the assistant has drafted styles;
+the setup checklist blocks question setup only when the course has no style at all. Chats are
+saved per course (ADR-075).
+
+## ADR-075 — Course assistant chats are saved in the app, per course and professor
+
+**Status:** accepted.
+
+**Context.** A reload lost the conversation, and setting a course up runs over several sessions.
+CopilotKit's own thread list (`useThreads`, the threads drawer) needs its paid cloud service, and
+giving the chat a `threadId` makes it reconnect to a server-side thread the relay does not keep.
+
+**Decision.**
+- Table `agent_threads` (migration 0033): the AG-UI thread id, `course_id`, `owner_id`, a title
+  (the first user message) and the chat's AG-UI messages as JSON. `GET/PUT/DELETE
+  /api/agent/threads[/{id}]`, scoped to the request's course and the logged-in professor.
+- The panel saves the whole message list after every run, under the agent's thread id; opening a
+  chat puts its messages back on the agent. The panel opens on the latest chat.
+- A tool call still waiting for an approval when the chat was saved is dropped on reopen: its
+  approval card is gone, and a model refuses a history with an unanswered call.
+- A thread is a scratch pad. What the professor approves in it is saved by the agent's tools as
+  the app's own rows; nothing reads a thread's messages back except the panel.
+
+**Consequences.** One more table per course; a conversation over 5 MB of JSON is refused rather
+than truncated. A pending approval does not survive a reload; the agent asks again.
+
+## ADR-076 — Files are attached in the chat, and what the model reads is decided per file
+
+**Status:** accepted.
+
+**Context.** Professors expect to attach files in the chat (paperclip, drag and drop, paste), as in
+ChatGPT. The "+" menu instead opened the Contents uploader. Sent as CopilotKit attaches them, a
+document would reach Pydantic AI as a URL the model provider cannot fetch.
+
+**Decision.**
+- The chat's `attachments` are on in the side panel and on the assistant page; `onUpload`
+  (`components/agent/chat-attachments.ts`) decides what each file becomes before it is sent:
+  a format the app imports (PDF, Word, PowerPoint, ...) is uploaded as course material through
+  `POST /api/books`, like the Contents uploader, and sent as a reference (`kind: course_material`,
+  the import job id); a small text file (.txt, .md, .csv, .json, .yaml, .tex, up to 2 MB) is sent
+  as its text (`kind: text_file`); an image is sent as the image; anything else is refused with
+  the formats that work.
+- The agent route rewrites the tagged parts before the run (`app/agent/attachments.py`): course
+  material becomes a note naming the file and its import job; a text file becomes its text, cut
+  at 60,000 characters. Images pass through for a model that can see them.
+
+**Consequences.** Attaching a book imports it at once, whether or not the message is sent; it is
+course material like any upload. The model cannot read a book until its import finishes; it
+reads it through the course's tools, as before.
+
+## ADR-077 — Curricula and the agent work inside a stated boundary of what can be made
+
+**Status:** accepted.
+
+**Context.** Drafting a curriculum from a syllabus turned every syllabus item into a subtopic,
+including ones no tutorial block can teach and no question type can check (work in an editor or
+engine, version control, profiling, demos). Neither the drafter nor the agent was told what the
+app can make.
+
+**Decision.**
+- `app/curriculum/capabilities.py` states the boundary for any course: new tutorial recipes and
+  question styles can be drafted at any time, but each is built from fixed parts -- the tutorial
+  renderers and tools, and the question types built end to end -- and work in outside software,
+  practical skills, demos and projects, prose (while no written-answer type ships) and code in
+  languages other than Python are outside it. The lists are read from the live catalogue, and no
+  subject is named.
+- The curriculum drafter's request opens with it; a subtopic must be teachable and checkable
+  within it. Parts outside go to `out_of_scope` (returned by `POST /api/curriculum/drafts` and
+  `propose_curriculum`), and only the understanding behind them can be a subtopic.
+- The agent reads it with `app_capabilities` before drafting a curriculum, style or recipe, and
+  always tells the professor which syllabus parts stay outside the app.
+
+**Consequences.** A mostly hands-on course gets a thinner curriculum and a visible list of what
+it leaves out. The boundary moves by itself when a question type or renderer ships.
+
+## ADR-078 — A course is set up through one design the professor reviews and revises in chat
+
+**Status:** accepted, implemented. Superseded in part by ADR-081 (style drafts and generation).
+
+**Context.** Asked to set up a course from a syllabus, the agent asked to approve a curriculum
+shown only as topic headings, listed the app's question types and a subject's unrelated
+library styles, and said nothing about how any subtopic would be taught or checked. Professors
+rarely accept a first version, so a setup has to be revised by talking, not redone.
+
+**Decision.**
+- `app/course_design/` proposes a *course design*: the curriculum, a small set of question
+  styles and tutorial recipes (existing ones reused when they fit the subject, new ones only
+  where several subtopics need them), and which of them each subtopic uses. The chat agent is
+  the planner and builds it with one tool per step, all on one `design_id`: `design_curriculum`
+  (inside the boundary, ADR-077), then `suggest_styles` and `suggest_recipes` (called in the
+  same turn, so they run side by side), then `show_design` to show it. Each step is one
+  structured model call the agent can run again on its own later, so a change re-runs only the
+  step it is about; `draft_style` and `draft_recipe` make one item when the agent needs it. A
+  single service that ran every step was tried first and dropped: the agent could not run or
+  repeat one step without the others.
+- A reused style or recipe is shown under a name in this course's terms, with the name it was
+  written under beside it ("Reused: ..."), so a library item made for another course does not
+  confuse the professor; what it generates is still the reused item's own wording.
+- The plan is checked in code: unknown ids are treated as new, a style needs an offerable
+  question type and a recipe a tutorial renderer, unused items are dropped, and every subtopic
+  ends with at least one style and one recipe (the most used ones when the plan left it out).
+- A design is kept in the process for four hours under one id that every step updates in
+  place, each writing only its own part under a lock, so the two suggesters running together
+  never lose each other's work. Redrafting the curriculum (`draft_taxonomy` gained `current` and
+  `change`) keeps the styles and recipes but clears which subtopic uses them, so both are
+  suggested again; approval refuses a design until both are. Nothing is written until approval.
+- The chat shows the design as a card (`design-card.tsx`, rendered for `show_design` only): a
+  summary line, a table of styles
+  (how students are checked) and of recipes (how they are taught), every topic and subtopic with
+  what it uses, and what stays outside the app. Each row has Change (an inline box) and Remove,
+  topics have Change, and the card has a box for any other change and Approve design; each
+  sends a follow-up the agent turns into a revision of that part. The agent's own reply is two
+  lines at most and never repeats the card.
+
+- `approve_course_design` (approval-gated) saves the design: the curriculum as designed, each
+  new recipe drafted from the name and summary the professor saw (one model call each), and the
+  design's recipes approved for the new curriculum. New styles are drafted but not saved: the
+  agent offers each with `save_style`, whose approval card shows that style's example questions
+  with Approve and Reject, so no style reaches students unseen. A draft that still fails its
+  checks is reported, not offered. Each subtopic comes back with its saved and pending style
+  ids; the agent passes the saved ones as the question setup's styles. The approval card shows the
+  design from the chat's own `propose_course_design` result: counts, the new styles and recipes,
+  and the model calls making them costs. The design itself is shown as Markdown, not a widget.
+
+**Consequences.** Designs are lost on a backend restart; the professor asks again. New recipes
+are saved without a sample block; the professor sees their blocks in review.
+
+## ADR-079 — The agent sets the course's subject itself, from the material
+
+**Status:** accepted. Supersedes ADR-074's approval on `set_course_subject`.
+
+**Context.** Asked to set up an AI-in-Games course created with the Python preset, the agent
+asked the professor to approve "intro_python", the subject the course already had, and planned
+the design against the Python style library before any subject was settled. Professors expect
+the subject to be read off their syllabus, not chosen by them.
+
+**Decision.** `set_course_subject` runs without an approval card. The agent decides the subject
+from the material (a preset only when the course *is* that subject; otherwise custom), sets it
+before the design so the design reuses the right library, and says in one line what it chose;
+the professor corrects it in the chat. A call that asks for the subject and types the course
+already has changes nothing and returns `changed: false`. The subject still can only change
+before the course has questions or styles of its own, so an unapproved change cannot strand work.
+
+**Consequences.** One fewer click in setup; a wrong guess is visible in the reply and fixed by
+asking.
+
+## ADR-080 — A question can carry a figure: diagram, chart or computed (PrairieLearn-style)
+
+**Status:** accepted. Plan: `docs/FIGURE_QUESTIONS_MILESTONES.md` (fig1–fig6).
+
+**Context.** Diagrams existed only in tutorials; question prompts drop images and raw html
+(`frontend/src/components/prompt-text.tsx`), so the agent could promise a diagram question the app
+could not make. Professors in CS, statistics and science courses ask about trees, processes, charts
+and plots. A prototype (`/experiments/figure-questions`) showed the student side across subjects.
+
+**Decision.**
+1. A figure is an optional `figure` on any question's content, never a new question type; grading
+   is unchanged. Kinds are defined once in `app/assessment/catalog.py` (`FIGURE_KINDS`) and nothing
+   in the figure code names a subject: a course gets figures from its own material.
+2. Three kinds: `diagram` (Mermaid source), `chart` (Chart.js spec with axis titles and x/y points),
+   `computed` (an SVG drawn by a program that also computes the answer).
+3. Computed figures are made at generation time, never while a student waits: the LLM writes a
+   `generate(seed)` program, the configured executor runs it for K seeds (K=3) under a short timeout
+   and output cap, each copy is validated by the question type's own draft model, and an attempt is
+   served one copy chosen by its seed and scored against that copy's key. Programs that run long are
+   rejected, not waited for.
+4. A computed SVG is stored as a file under a configured directory and the database stores a pointer
+   to it, never the SVG text: rows stay small and storage can move to object storage later.
+5. A style says whether it uses a figure (`figure: none | diagram | chart | computed`), chosen by the
+   drafter from the material.
+6. Every figure has a required text alternative (`alt`): screen readers read it, and it is the only
+   view of a computed figure the text-only judges and blind solver get.
+7. A computed SVG is shown only through `<img>`, never inlined, so a script inside it cannot run;
+   Mermaid keeps `securityLevel: "strict"`.
+
+**Consequences.** Figure questions flow through the same dedup, solver and judge gates as text
+questions, which now read the figure as text. Judges still cannot see pictures; a vision-model
+judge is the follow-up if the cross-subject eval shows misdrawn figures passing. Figures from the
+course book and answers given by drawing on a figure stay out of scope.
+
+---
+
+## ADR-081 — Approving a course design saves styles and starts the first questions
+
+**Status:** accepted. Supersedes ADR-078's "new styles are drafted but not saved" and the follow-up
+`save_style` / `plan_generation` / `run_generation` loop after design approval.
+
+**Context.** After Approve design, the chat asked the professor to review each new style's
+examples again and to price a generation run, while Course setup stayed on curriculum /
+question types. The professor had already accepted those styles and recipes on the design card;
+a second round of approvals and a long wait with no checklist movement felt like setup was not
+done.
+
+**Decision.** The design card's **Approve design** (or the professor saying so) is the only
+gate. `approve_course_design` is not approval-gated: when the agent calls it, it runs at once —
+drafts and saves each new question style (same checks as `save_style`), drafts and saves each
+new recipe and approves them for the new curriculum (unchanged), imports the curriculum, and
+builds a question setup from the design's per-subtopic style assignments with default cell
+targets (no extra suggester call). Round 1 starts in the background only when imported
+material clears a character threshold (`MIN_MATERIAL_CHARS`): a short syllabus alone is not
+enough. The result's `material` reports counts and, when not ready, a `need` line the agent
+must tell the professor, asking them to upload a textbook, slides or lecture video; generation
+is then started later with priced `plan_generation` / `run_generation`. Failed drafts are
+reported with `problem` and skipped; the rest of the design is saved. No second Approve/Reject
+card, and no `save_style` loop for that design. Course setup then shows curriculum, question
+types and tutorials done; review waits on material and the first questions.
+
+**Consequences.** Design approval may spend generation credit without a separate spending card
+when material is already rich enough. Default cell targets replace a per-approve
+`suggest_setup` call. Style example cards no longer appear after a design approve.
+
+---
+
+## ADR-082 — The course assistant can search the open web
+
+**Status:** accepted.
+
+**Context.** After a design is approved, questions wait on enough imported material. Professors
+often have only a syllabus and ask the assistant to find readings. The agent could invent URLs
+or tell them to leave the chat.
+
+**Decision.** `search_web` is an ungated agent tool (`app/web_search.py`) that queries DuckDuckGo
+HTML over ``httpx`` and returns titles, URLs and snippets. It does not import pages into the
+course: the professor still attaches a file or uses `import_material` for YouTube. The agent
+instructions tell it to offer a search when material is short, and never to invent links.
+
+**Consequences.** Search quality depends on DuckDuckGo's HTML; a provider API can replace the
+backend later behind the same tool. No API key is required for local use.
+
+## ADR-083 — Tutorial recipes are chosen by guidance level and outcome weight; `fits` is removed
+
+**Status:** accepted.
+
+**Context.** A recipe carried `fits` (a `ContentKind` list: code, concept, process,
+misconception), and the composer and the live planner ranked recipes by how early their `fits`
+came in a hand-written kind order (`app/tutorials/serving.py`: concept first before a topic,
+code first after a code question). The order was a Python-specific guess, written once in
+code, that does not carry to other courses and subjects, and it outranked the outcome weights
+the system actually measures (Task 28).
+
+**Decision.** Recipe selection is: student mastery -> guidance level (`guidance_for`) -> the
+recipes whose `guidance_levels` include that level -> heaviest outcome weight first
+(`ComposeState.weights`; missing is 1.0, 0 is never chosen) -> the seeded random tiebreak. The
+live planner picks the heaviest-weighted candidate, then the lowest id. `ContentKind`,
+`TutorialRecipe.fits`, `fit_rank` and `ComposeState.content_kinds` are deleted; the recipe
+builder's drafting prompt now tells the model that the level is what gates a recipe, so it
+lists only the levels the recipe can genuinely be written at, says in its prompt what the block
+looks like at each, and lists cue only when the recipe makes sense at cue size (two sentences or
+a three-element diagram; no table, list or code). Because the level now gates selection, the
+block writer must honour it: the level is the last line of the writer's prompt and overrides
+the recipe's shape (`app/tutorials/generator.py`). Before this, a table recipe written at cue
+came back as the full worked table.
+
+**Consequences.** No content-kind ranking anywhere; a new course gets no built-in format
+preference until outcomes accumulate, so early choices are spread by the seed. Older recipe
+YAML (files or course recipes stored in the database) that still has `fits:` keeps loading:
+`TutorialRecipe` ignores unknown keys. The "Teaches well" row is gone from the recipe views.
+
+## ADR-084 — Static quizzes are a separate, non-adaptive student link
+
+**Context.** RQ1 compares no quizzes, non-adaptive quizzes and adaptive quizzes. The app had only
+the adaptive classroom: questions selected per student, tutorials between them, mastery tracked.
+The non-adaptive arm needs fixed questions on the same approved syllabus, the same for every
+student, with fixed feedback and no tutorials, and the professor wants the course assistant to
+write them.
+
+**Decision.** A quiz (`quizzes`, `quiz_questions`, migration 0036) belongs to a course and one
+approved curriculum version; each question is single-answer multiple choice under one subtopic,
+with Markdown `prompt` and `explanation` (the static feedback). It is `draft` or `published`.
+All operations are one service function each in `app/quizzes/service.py`, used by the professor
+routes (`/api/quizzes`), the anonymous student routes (`/api/student-quizzes`) and the agent.
+The assistant writes the questions itself from the syllabus and `search_material`
+(`list_quizzes`, `create_quiz`, `add_quiz_questions`); drafts save without an approval card
+because students never see them, and `publish_quiz` waits for approval. Students open
+`/students/quiz/{courseId}`, pick a published quiz, see its topics and subtopics, and press
+Learn on a subtopic to answer its questions in order. Answers are marked server-side, so the key
+is never sent before a student answers. Nothing touches the adaptive engine, question bank,
+review queue or classroom link.
+
+**Consequences.** Quiz attempts are not stored on the server: the student link is anonymous,
+so it cannot yet report per-student quiz results for the study. The student's own progress
+(per-subtopic scores, the average, Review and Retake) is kept in that browser's localStorage
+(`frontend/src/app/students/quiz/quiz-progress.ts`) and is lost with it. Adding that means a learner
+identity on the quiz link (the classroom's `resume_token` is the obvious reuse) and an attempts
+table. Quiz questions are not judged or reviewed like bank questions; the professor edits them
+on the Quizzes page. Text glued to a closing code fence is moved to its own line on save, since
+the model writes that often and Markdown would otherwise render the question inside the code.
+
+## ADR-085 — Learn one topic: focused adaptive runs of at most ten questions
+
+**Context.** The adaptive classroom had one mode: walk the syllabus in topic order, weighting
+subtopics by weakness. A student who wants to work on one topic could not choose it. Offering
+subtopics to students was tried and rejected: a learner cannot judge which subtopic they need,
+and choosing one removes the weakness weighting that makes the run adaptive.
+
+**Decision.** Students only ever see topics. A training run may carry `focus_topic_id` and
+`question_limit` (`training_sessions`, migration 0037). The classroom lobby lists the topics
+(`GET /api/question-sets/{id}/syllabus`, public; mastery for the token's own learner) with
+**Auto mode** (unchanged: no focus, no limit) and **Learn** on each topic. Learn starts a run
+whose draws come only from that topic's subtopics, still chosen by the learner's weakness, at
+the difficulty the topic's mastery calls for; live generation targets the same topic. The
+question card names the topic, not the subtopic. `FOCUS_QUESTION_LIMIT` is 10: once the run
+has served ten questions the next draw ends the run and answers `focus_completed` (409); the
+route commits the end before replying. The learner can end the run at any time.
+
+Static quizzes (ADR-084) follow the same rule on the student side: the quiz page lists topics,
+and Learn on a topic asks every question of its subtopics together
+(`GET /api/student-quizzes/{quiz}/topics/{topic}`). Questions are still written and edited per
+subtopic on the professor side.
+
+**Consequences.** Mastery and weakness updates are the same as in auto mode, so a focused run
+moves the learner along the syllabus too. A topic with fewer than ten bank questions serves
+repeats or live questions for the rest, as auto mode does when a cell runs dry. Quiz progress
+in the browser moved to a new key (`quiz-progress:v2:`), keyed by topic. The end of an
+auto-mode run on `CurriculumCompletedError` still is not committed (pre-existing; not changed).
+
+## ADR-086 — Question blueprints: Stimulus × Response × Generation mode
+
+**Context.** A question's shape was split across three places: `QuestionType` (nine fixed types,
+each owning a draft model, grading and checks), `StyleFigure` (an optional figure bolted onto any
+type, ADR-080) and an optional `answer_check` program whose failure could soft-pass. The
+combinations were open-ended, so nothing guaranteed that a figure and an answer key agreed, and
+new CS item forms (read a table, trace a program, select all that apply) each needed a new type.
+The plan is `docs/QUESTION_BLUEPRINTS_PLAN.md`.
+
+**Decision.** Every assessment item is one registered **blueprint**: a fixed, code-owned
+composition of three orthogonal axes, plus deterministic cross-checks.
+
+- **Stimulus** (`app/stimuli/`): what the student reads beside the prompt — `none`, `code`,
+  `diagram` (Mermaid), `chart` (Chart.js data), `table` (rectangular) or `svg` (a stored file
+  key). Each has a frozen model, a deterministic check, a plain-text form for dedup and the
+  text-only judges (`stimulus_as_text`) and a student whitelist (`stimulus_student_view`). The
+  Mermaid, chart and SVG-storage code moved here from `app/figures/`, which re-exports it.
+- **Response** (`app/responses/`): how the student answers and is graded — `multiple_choice`,
+  `multiple_select`, `true_false`, `short_text` (with a named normalizer), `numeric`, `equation`,
+  `ordering` (`allow_indent` distinguishes step ordering from code puzzles) and `code_editor`.
+  Each maps stored content to one existing `graders/` capability; no grader changed.
+- **Generation mode**: `direct` (one structured call) or `programmatic` (a seeded program emits
+  copies), independent of the stimulus.
+
+`app/assessment/blueprints.py` holds the catalog (`BLUEPRINTS`, 30 entries) and composes each
+blueprint's structured-output model with `pydantic.create_model`
+(`TaxonomyClaim + prompt + typed stimulus + response fields + explanation`; no stimulus field for
+`none`, nor for `svg` in direct mode). Execution blueprints declare cross-checks that run the code
+stimulus on the shared executor: the traced output equals the key and no distractor, a debugging
+starter fails a test, a completion starter has a blank and is not the reference. A crash or
+mismatch is a hard failure; there is no `answer_check` escape hatch. A course style stays a thin
+pedagogical layer on one `blueprint_id`. `plan_for_blueprint` grades a stored blueprint question.
+`TaxonomyClaim` moved to `app/domain/drafts.py` so the registry does not import the generator.
+
+Rules: stimuli, responses and blueprints name no subject or preset (tested), and
+`app/stimuli`/`app/responses` import only the domain, grading plans, settings, each other and
+`graders` (tested in `tests/test_boundaries.py`).
+
+**Consequences.** Supersedes `QuestionType × StyleFigure` and the optional `answer_check`
+(ADR-080's figure contract survives as the stimulus contract). Existing courses, questions and
+styles are not migrated; the legacy path keeps working until later milestones switch
+persistence, validation, generation, styles, the API and the frontend to `blueprint_id`
+(`bp2`–`bp7`). An ordering response never publishes stored indents (the legacy Parsons view
+did). Executor outages raise `ExecutorError` from a cross-check and must not be recorded as a
+failing check.
+
+## ADR-087 — Retire from-scratch coding questions
+
+**Context.** The `coding` type (and its blueprint `code_writing`) asks the student to write a
+program in an empty editor. The product keeps the code types that start from given code
+(`code_completion`, `debugging`, Parsons, output prediction) and drops writing from a blank.
+
+**Decision.** The setting `RETIRED_QUESTION_TYPES` (default `coding`; read by
+`catalog.retired_types()`) is the one switch. A retired type is not
+offerable (`is_offerable`), is dropped from every course's stored types
+(`course_question_types`), and any blueprint whose stored type is retired is not offerable and is
+dropped from a course's stored blueprints (`offerable_blueprints`, `is_retired`,
+`profile_for`, quiz authoring). Serving skips it: the adaptive bank (`StudentBank`,
+`is_servable`) and the student quiz views and marking (`quizzes.service._served`).
+
+The `code_writing` blueprint is removed from the catalog (29 blueprints); `is_retired` treats
+an unregistered stored blueprint id as retired, so courses that stored it drop it.
+
+**Consequences.** On the dev database the existing coding questions (bank and quiz), their
+styles and the stored `coding`/`code_writing` course settings were deleted by a one-off
+script, after a backup (`data/adaptive_trainer.db.bak-before-coding-purge-*`). No Alembic data
+migration: any other database keeps such rows, hidden from students. `RETIRED_QUESTION_TYPES=`
+turns the legacy `coding` type back on (not the removed blueprint). The type's module, grader and tests are kept; the test suite runs with nothing
+retired and `tests/test_retired_types.py` covers the retirement.
+
+## ADR-088 — Difficulty is pitched at the subject's audience
+
+**Context.** The difficulty levels (`difficulty_bands`), shared by the generator and the
+difficulty judge, were relative only to "a student who has just studied the section". Neither
+knew the course is for beginners, so professors rejected questions as too subtle for an intro
+course (CPython binding models, rarely taught literals), and the hard-cell "make it harder"
+step had no ceiling. The difficulty judge can only answer easy, medium or hard, so a question
+too hard for beginners still passes a hard cell.
+
+**Decision.** A subject preset carries an `audience` (`SubjectPreset.audience`, copied onto
+`SubjectProfile.audience`). Intro Python's is "first-year university students learning
+Python, most of them programming for the first time"; other presets and custom subjects have
+none and keep their prompts byte-for-byte. When set, `difficulty_bands` adds a paragraph that
+pitches every level at that audience, caps hard at what such a student finishes in a few
+minutes, and rules out corner cases, unexplained internals and later-section ideas. The
+generator and the difficulty judge both read it. `_harden_follow_up` tells the model to make
+the question hard as those levels define it, for that student.
+
+**Consequences.** `RUBRIC_VERSION` is `question-metrics@3`: the Python judge panel changed, so
+calibration and earned trust do not pool with `@2` (ADR-035 fingerprinting); every other
+subject's panel name changes with the base version too. The audience is per subject, not per
+course: an `intro_python` course for advanced students gets the same pitch until a course-level
+field is added. A question beyond hard for the audience is still discouraged only through the
+prompts; the judge has no verdict for it.
+
+## ADR-089 — Live questions draw their book chunk least-recently-used
+
+**Context.** A live question (`app.generation.live`) was grounded in `_chunk_for`'s top-1
+retrieval hit for its subtopic. That query depends only on the subtopic, so once a student
+had used up a cell's bank, every live question for that subtopic came from the same passage,
+however many other chunks taught it.
+
+**Decision.** `_live_chunk_for` takes the subtopic's top `LIVE_CHUNK_TOP_K` (5) hits at or
+above `MIN_CHUNK_SCORE` and draws one with weight `score * exp(-LIVE_CHUNK_REUSE_DECAY * uses)`
+(decay 1.0). `uses` counts how often each chunk grounded a question this student was served
+for this subtopic (`student_attempts` joined to the questions' `spec.source_chunk_ids`), plus
+this session's finished-but-unserved live jobs, so a prefetch does not reuse the passage of
+the question still waiting. The draw is seeded `Random(f"{rng_seed}:chunk:{job.id}")`. With
+no hit above the floor it falls back to the subtopic's evidence chunk, as before. Round
+generation (`_chunk_for` with facets) is unchanged.
+
+**Consequences.** Live questions vary their source passage per student; which chunk was used
+is recorded in each question's frozen spec, and the weights are logged, not stored. The
+sampling is soft: a chunk already used can be drawn again, at lower probability. For the RQ1
+study, the adaptive arm's live questions now spread across passages; the non-adaptive arms
+never generate live and are unaffected.
+
+## ADR-090 — Study participants have accounts; the arm is drawn at signup
+
+**Context.** The RQ1 study page (`/students/study/{courseId}`) kept the participant id, the
+randomly drawn practice arm and step completion in the browser only (ADR-084's anonymous
+links). A cleared browser or a second device made a new participant with a re-randomised arm,
+and nothing on the server said who a participant was.
+
+**Decision.** A participant signs up per course with a username, email and password
+(`POST /api/study/{course_id}/signup`) and logs in later with the username or the email plus the
+password. Accounts are `study_participants`, separate from professor `users`, so a participant
+login can never reach the Studio. Username and email are lowercased and unique per course;
+passwords are hashed with fastapi-users' `PasswordHelper` (argon2). The practice arm is drawn
+uniformly (`secrets`) at signup and stored. A login is a random token in an HTTP-only `atstudy`
+cookie, lasting 7 days. Only its SHA-256 is stored (`study_sessions`), and logout deletes it.
+Step completion (`consent`, `demographics`, `pretest`, `practice`, `posttest`, `survey`) lives
+on the account.
+Quiz steps still finish in the browser (the quiz link stays anonymous) and the study page
+records them on the account. The adaptive arm's classroom learner is enrolled by the backend
+(`POST …/learner`) as `username (P-XXXXXXXX)` with the participant's email. A browser that
+sees a different participant than last time, and every logout, clears the study's quiz
+answers and the classroom identity it holds.
+
+**Consequences.** Arm and progress follow the participant across devices. There is no password
+reset or email verification for participants yet, and quiz answers are still not stored per
+participant on the server (only the step's completion is).
+`POST …/debug/switch-arm` exists in development only.
+
+## ADR-091 — Study quiz answers are recorded per participant; research exports are pseudonymised
+
+**Context.** The quiz link (ADR-084) grades answers without storing them, so the pre-test,
+post-test and static-practice answers of study participants (ADR-090) existed only in their
+browsers. RQ1's outcome measure and the static arm's practice could not be analysed.
+
+**Decision.** The quiz answer request carries an optional `study_phase` (`pretest`, `posttest`,
+`practice`), which the frontend sets from the course's study config for the study's own quizzes.
+With a phase, the answer needs a valid `atstudy` login for the quiz's course (401 otherwise,
+checked before marking) and is stored in `study_responses`: one row per participant and question, with the mark, the answer
+text and copies of the quiz title, question type and subtopic. Each study question is answered
+once: study quizzes offer no retake or retry, and a second answer is not stored; the endpoint
+returns the first answer's mark with `already_answered` and `recorded_answer`. Without a phase nothing changes: the
+quiz link stays anonymous and stateless. The study's quiz pages show a log-in prompt to a
+logged-out visitor. Step completion stores the first completion time instead of `true`.
+Three instructor-only CSV exports (`/api/courses/{id}/study/{participants,responses,
+adaptive-practice}.csv`, course owner only) are keyed by participant code and never contain a
+username or email; the adaptive arm's practice comes from the classroom's own
+`student_attempts`.
+
+**Consequences.** All three practice/test phases are analysable per participant, one answer per
+question. The phase is supplied by the client, which only lets a participant mislabel their own
+answers. Times are UTC. Withdrawal is a researcher action on request; the dashboard's
+delete button is a placeholder for now. Retention (3 years) is a procedure, not automated; see
+`docs/study-data.md`. A `demographics` step (Qualtrics, `NEXT_PUBLIC_STUDY_DEMOGRAPHICS_URL`)
+follows consent.
+
+## ADR-092 — The study arm follows sign-up order; the post-test opens when the researcher publishes it
+
+**Context.** ADR-090 drew the practice arm at random at signup. The IRB protocol and consent form
+for study 2501525-1 describe assignment by sign-up order instead, and the protocol's 14-day
+practice period and 7-day post-test window were not enforced anywhere in the app.
+
+**Decision.** Supersedes ADR-090's arm draw. `arm_for_signup` numbers a course's participants in
+sign-up order: odd-numbered participants (1st, 3rd, ...) get the non-adaptive (`static`) arm,
+even-numbered ones the `adaptive` arm, so the groups stay balanced. The post-test's timing is a
+researcher action, not a timer: the post-test quiz stays unpublished during the practice
+period, the researcher publishes it to open it and unpublishes it to close it. The study page
+asks whether the post-test quiz is published and, while it is not, shows the step as not open
+yet instead of a link.
+
+**Consequences.** Assignment is predictable from sign-up order (as the protocol states).
+Participants deleted on withdrawal still count toward the order only while their row exists, so
+a deletion can shift later participants' parity; arms already stored never change. All
+participants get the post-test window at the same calendar time, so practice length varies with
+when each person signed up. `POST …/debug/switch-arm` still flips the arm in development.
+
+## ADR-093 — Quiz questions carry a difficulty; a levelled quiz is answered at a chosen level
+
+**Context.** The static Practice Quiz (quiz 9, the study's non-adaptive arm) had no difficulty on
+its questions; "from easier to harder" was only the order they were written in. Students should
+pick Easy, Medium or Hard for the whole quiz and switch any single question to another level.
+
+**Decision.** `quiz_questions.difficulty` (migration 0044) holds `easy`/`medium`/`hard` as
+`difficulty_bands` defines them; it is optional, so the pre-test, post-test and other quizzes stay
+unlevelled and unchanged. A quiz is *levelled* when any of its questions has a difficulty.
+`student_topic` then also returns `slots`: per subtopic, slot `k` holds the `k`-th question of
+each level, so every question sits in exactly one slot. On the student page, Learn on a topic
+opens a dialog with one card per level (question count, this browser's progress and score, and
+Start, Continue or Review); the chosen level goes in the URL (`?level=`) and the run asks that
+level's questions only. Questions carry no level switch. Progress is kept in the browser per
+level (`quiz-progress:v3:{quiz}:{level}`), so each level is its own run. A Difficulty control on
+the quiz page is "Ask each time" (the default: Learn opens the dialog) or one fixed level, with
+which Learn goes straight to that level; auto mode runs at the fixed level, else the last one
+chosen. A study answer copies the
+question's difficulty into `study_responses.difficulty` and the responses CSV.
+
+Quiz 9's 209 questions were labelled by hand against the bands, and 93 questions were written to
+give every subtopic at least two per level (302 in all; `scripts/fill_quiz_difficulty.py`, which
+runs every program and test before saving). No LLM judge was used for either.
+
+**Consequences.** In the study, the static arm now chooses its own level, while the adaptive arm's
+level follows mastery: learner control is a difference between the arms, and the recorded
+difficulty is what makes it analysable. The labels are one rater's judgement and were not checked
+by the difficulty judge. A professor sees levels only through the API for now; the Quizzes edit
+page does not yet show or set them.
+
+## ADR-094 — Auto mode reaches hard questions before a topic retires
+
+**Context.** `TOPIC_ADVANCE_CEILING` was 0.60 (ADR-047) while HARD starts at
+`MEDIUM_MASTERY_CEILING` = 0.85. A student answering every question right goes 0.10 → 0.28 → 0.57
+→ 0.81, so auto mode retired the topic after easy, easy, medium and never served a hard question.
+A focused run (ADR-085) has no ceiling, so it did reach hard: the two modes disagreed on when a
+topic is learned.
+
+**Decision.** `TOPIC_ADVANCE_CEILING` = 0.95. With the default BKT parameters a correct answer
+from just under 0.85 lands at about 0.949, so only a correct answer given in the HARD band
+crosses 0.95: a topic retires only after the student answers a hard question right. A perfect
+student now sees easy, easy, medium, medium, hard (five questions) per topic.
+
+**Consequences.** Auto mode spends more questions per topic, and a wrong answer at high mastery
+keeps the student on the topic longer. The 0.60 tuning in docs/ADAPTIVE_TUNING_README.md no
+longer describes the shipped value. The equivalence "0.95 = a correct hard answer" depends on
+`p_slip`/`p_guess`/`p_learn`; changing them means re-checking it.
+
+## ADR-095 — BKT slip is 0.15
+
+**Context.** `p_slip` was 0.05 (ADR-041 defaults, kept by the tuning in
+docs/ADAPTIVE_TUNING_README.md). It says a student who knows a topic answers wrong only 5% of the
+time, so one wrong answer was read as near-proof they never knew it: mastery fell from 0.57 to
+0.11, back to the starting easy questions.
+
+**Decision.** `p_slip` = 0.15. A miss at 0.57 now lands at 0.24, at 0.81 at 0.49 (still medium),
+at 0.93 at 0.75. A perfect student still goes 0.26 → 0.52 → 0.76 → 0.90 → 0.96: easy, easy,
+medium, medium, hard, five questions per topic. A correct answer from just under 0.85 reaches
+0.943, so ADR-094's "only a correct hard answer crosses 0.95" still holds; a test pins it.
+
+**Consequences.** Mastery moves less on every answer, right or wrong. The tuning history for the
+old value is unchanged and no longer describes the shipped default.
+
+## ADR-096 — Subtopic weakness starts at 0.5, so a wrong answer raises it
+
+**Context.** Every subtopic's weakness started at 1.0, which was also its maximum (ADR-041). A
+wrong answer could not lift a subtopic above ones the student had never seen; weakness only fell
+after right answers. With five or so questions per topic, the roulette was close to a uniform
+draw, and a missed subtopic was no more likely to come back than an untouched one.
+
+**Decision.** `INITIAL_SUBTOPIC_WEAKNESS` = 0.5; the cap is a separate
+`MAX_SUBTOPIC_WEAKNESS` = 1.0; the floor stays 0.05 and the rate 0.25. A miss on an untouched
+subtopic takes it to 0.625 and a right answer to 0.375, so among six untouched subtopics the
+missed one is drawn next 1.25 times as often as each of the others (two misses: 0.72, 1.44×).
+
+**Consequences.** Weakness now pulls the draw toward mistakes as well as away from right
+answers. Stored weaknesses from before keep their values; untouched subtopics read 0.5. No
+migration: the column has no database default.
+
+## ADR-097 — A missed subtopic is served one level easier
+
+**Context.** Difficulty came only from the topic's BKT mastery, so every subtopic of a topic got
+the same level: a student strong in `if` but who missed `elif` got medium `elif` questions, and
+a miss on `elif` pulled `if` down too. Taking difficulty from subtopic weakness alone was
+simulated and rejected: with ~5 questions spread over a topic's subtopics, a student answering
+everything right saw a hard question in only 12–47% of topics, breaking ADR-094.
+
+**Decision.** `difficulty_for(mastery, weakness)` (`app/adaptive/selection.py`): the topic's
+BKT band sets the level; if the drawn subtopic's weakness is above `INITIAL_SUBTOPIC_WEAKNESS`
+(0.5, ADR-096) — the student has missed it — the request is one level easier (hard → medium,
+medium → easy). Weakness never raises the level. Used by bank draws and live generation alike.
+
+**Consequences.** A student who answers everything right is unaffected and still ends each topic
+on a hard question. The lowered level is what is recorded as `requested_difficulty`. The
+students API's per-topic `next_difficulty` still shows the topic band only.
+
+## ADR-098 — An answer is weighed by its question's difficulty
+
+**Context.** `update_mastery` used one slip and guess for every question, so a right answer to an
+easy question raised mastery exactly as much as a right answer to a hard one, and a miss on a
+hard question cost as much as a miss on an easy one. With ADR-097 serving missed subtopics one
+level easier, the easier answers still counted at full weight.
+
+**Decision.** BKT slip and guess depend on the answered question's difficulty
+(`BKT_PARAMETERS_BY_DIFFICULTY`, `app/domain/mastery.py`): easy slip 0.10 / guess 0.35, medium
+0.15 / 0.30 (the default, ADR-095), hard 0.25 / 0.20. `submit_answer` uses the question's own
+difficulty. At mastery 0.52 a right answer gives 0.74 (easy), 0.76 (medium), 0.81 (hard); a
+wrong one 0.17, 0.21, 0.28.
+
+**Consequences.** A student answering everything right still sees easy, easy, medium, medium,
+hard (0.25 → 0.47 → 0.73 → 0.89 → 0.97). A right easy or medium answer from below the hard band
+cannot reach 0.95 (at most 0.938 / 0.943), so ADR-094 still holds; a test pins both. Guess is
+not yet set per question format (a true/false guess is 0.5).
+
+## ADR-099 — The guess rate comes from the question's format; only the hard band finishes a topic
+
+**Context.** BKT's guess was 0.35 / 0.30 / 0.20 by difficulty (ADR-098) for every format, so a
+lucky true/false answer counted as much as a program that passed its tests. ADR-094's "only a
+correct hard answer crosses 0.95" also held only because guess was at least ~0.26: with a low
+guess, one right medium answer at 0.84 jumps past the ceiling.
+
+**Decision.**
+- `chance_of_guessing` (`app/adaptive/scoring.py`) gives the format's blind-guess rate: true/false
+  0.5, one-answer multiple choice 1 / its options, multiple select and every written answer
+  (code, output prediction, Parsons, numeric, equation, short text) 0. From the blueprint's
+  response when there is one, else the legacy question type; unknown formats keep ADR-098's guess.
+- `bkt_parameters_for(difficulty, chance)`: guess = max(min(chance, 0.5), written-answer floor),
+  floor 0.15 / 0.10 / 0.05 for easy / medium / hard. Slip stays by difficulty (ADR-098).
+- `hold_short_of_ceiling`: an answer given while mastery is below the hard band (0.85) leaves
+  mastery at most `TOPIC_ADVANCE_CEILING − 0.01`. ADR-094's rule is now explicit, not a side
+  effect of the numbers.
+
+Simulated, one topic, 4000 runs (old = uniform 0.3 guess):
+
+| Format | Student | Old: finish, questions | New: finish, questions |
+|---|---|---|---|
+| true/false | knows it | 100%, 5 | 100%, 9 |
+| true/false | guessing | 44%, 17 | 4%, 21 |
+| multiple choice (4) | knows it | 100%, 5 | 100%, 5 |
+| multiple choice (4) | guessing | 1% | 3% |
+| written | knows it | 100%, 5 | 100%, 4 |
+| written | right ~70% | 96%, 12 | 100%, 8 |
+
+**Consequences.** True/false-heavy topics take longer; a student right 70% of the time on
+true/false finishes only 58% of topics within 30 questions, since that is weak evidence against a
+50% coin. Mastery from a written answer moves fastest. In the hard band a missed subtopic is
+still served medium (ADR-097), and a right answer to it can finish the topic.
+
+## ADR-100 — Live questions skip the AI judges and are checked for duplicates instead
+
+**Context.** A live question took ~17 s, ~6.4 s of it two sequential judge calls (subtopic,
+difficulty); hard questions added a generatability call. Live generation never ran the bank's
+duplicate check (`DuplicateChecker`): its only guard was three existing questions shown in the
+prompt.
+
+**Decision.** `LIVE_JUDGES = False` (`app/generation/live.py`).
+- `generate_round_question(..., judges=False)`: `RoundReview` gets no judge; no subtopic,
+  difficulty or issues judge runs, and a `SKIPPED` evaluation is stored. The hard-question
+  generatability check is skipped too. The deterministic checks (answer key, code run,
+  target-subtopic claim) and the professor's custom rules still run.
+- Live generation now passes `DuplicateChecker`: the draft is embedded and compared with the
+  topic's approved, hidden and validation-passed questions (cosine ≥ 0.90, or an exact match).
+  A duplicate is retried with the existing questions it resembles given back **in full** (up
+  to three), and an instruction to generate a new question that asks something different.
+  This retry text is now used by round generation too.
+- An unjudged question is always routed `pending` (never auto-approved); it is still servable to
+  the student it was made for, as before.
+
+**Consequences.** About 6 s faster per live question (more for hard). Nothing checks that a live
+question assesses its target subtopic or level: the topic judge caused 9 of 10 live retries, so
+roughly that share of live questions may test a neighbouring subtopic until the professor reviews
+them. A duplicate still present on the last attempt is kept, flagged and held, as in rounds.
+Setting `LIVE_JUDGES = True` restores the judges.
+
+## ADR-101 — A course sets its question-type mix with a slider per type
+
+**Context.** Which style a generated question uses was an equal draw among the styles a cell
+allows, lowered only by professor rejects (`style_weights`). A professor who wanted more code
+completion than multiple choice could only switch types off, which is all or nothing.
+
+**Decision.** `courses.question_type_weights_json` (migration 0045) holds a slider position per
+question type, 1 (fewer) to 5 (more); a type without one sits at 3, and only off-middle values
+are stored. `mix_weights` (`app/generation/rounds.py`) multiplies the reject-adjusted style
+weights by the type's slider value, divided by the number of that type's drawable styles in the
+cell, so a type is not drawn more often just because it has more styles. Round planning
+(`plan_targets`) and live generation (`plan_target`) both apply it, reading the course row at
+draw time. It is set with `PATCH /api/courses/{id}` (`question_type_weights`, a full
+replacement) from a "Weight in the mix" slider in the question setup dialog's type panel,
+shown in the whole-course scope only. It saves on release and does not save the setup, so it
+never starts a generation round.
+
+**Consequences.** A change steers only questions generated after it; questions already written,
+approved or served are untouched, and no history of past mixes is kept. The mix is per course,
+not per subtopic. It is a draw weight, not a quota: a cell can only draw styles that can write
+its difficulty (in Intro Python almost every hard cell is code completion), so the percentage the
+dialog shows is the type's share of the slider total, not a guaranteed share of the bank. It
+weighs styles in the draw only; adaptive selection from the existing bank is unchanged.
+
+## ADR-102 — The study has no debug switches; steps always unlock in order
+
+**Context.** ADR-090 and ADR-092 left `POST /api/study/{course_id}/debug/switch-arm`, which let a
+participant flip their own practice arm whenever `ENVIRONMENT` was `development` (the default),
+and the study page had `ENFORCE_STEP_ORDER = false`, which opened every step at once. Either one,
+left on in a real run, lets a participant change their condition or skip the pre-test.
+
+**Decision.** Both are removed. A participant's arm is set only at signup, and a step unlocks only
+once every step before it is done.
+
+**Consequences.** Testing the other arm's flow means signing up a second participant (arms
+alternate by signup order). Testing a later step means completing or confirming the earlier
+ones first.
+
+## ADR-103 — Study participants reset a forgotten password by email; expired logins are purged
+
+**Context.** A participant who forgot their password lost their progress and arm: the study had
+no reset (ADR-090). Expired `study_sessions` rows were refused when used but never deleted.
+
+**Decision.** `POST /api/study/{course_id}/password/forgot` answers 202 whether or not the email
+has an account here, and if it has, emails a link to
+`/students/study/{course_id}/reset-password?token=…` through the professor accounts' sender
+(`app/auth/email.py`, `EMAIL_BACKEND`). The token is random; only its SHA-256 is stored, in
+`study_password_resets` (migration 0046), for one hour; a newer request replaces it.
+`POST …/password/reset` sets the new password, deletes the link and every existing login of that
+participant, and logs this browser in. Expired logins and links are deleted whenever a login or a
+reset link is created, not by a scheduled job.
+
+**Consequences.** Reset needs a working `EMAIL_BACKEND=smtp` in a real run; with `console` the link
+is only in the backend log. Arm and progress are untouched by a reset. There is still no rate limit
+on login, signup or forgot-password.
+
+## ADR-104 — A development-only Skip on the study's quiz steps
+
+**Context.** ADR-102 removed the study's debug switches. Testing the later steps still meant
+answering a whole pre-test, practice set and post-test.
+
+**Decision.** The study page shows a Skip button on Pre-test, Practice and Post-test only when
+`process.env.NODE_ENV === "development"` (`next dev`); it marks the step done through the existing
+`PUT …/steps/{step}`. A production build inlines `NODE_ENV=production`, so participants never see it.
+
+**Consequences.** No backend change and no new route. A skipped quiz step has no answers recorded,
+so a skipped test participant's rows in the research export are incomplete; delete test accounts
+before a real run.

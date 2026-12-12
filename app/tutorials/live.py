@@ -7,7 +7,7 @@ blocks, so a professor's decision now means "don't use this recipe" rather than 
 Which blocks each student saw stays logged per attempt (``tutorial_block_views``).
 
 When the moment wants a guidance level the bank holds fewer than ``BLOCK_COUNT`` blocks of,
-one more is planned: the best-fitting recipe written at that level that has no block for the
+one more is planned: the heaviest-weighted recipe written at that level that has no block for the
 subtopic yet, is not rejected, and was not asked for in the last ``RETRY_AFTER`` (so a block
 that failed, or a subtopic without book text, is not retried on every answer). It is written by
 the pre-generation job -- one block, ``request["live"]`` -- after the response is sent: the
@@ -32,9 +32,9 @@ from app.llm import StructuredLLMClient
 from app.persistence.models import BackgroundJobRow, TutorialBlockRow
 from app.retrieval.embedder import Embedder
 from app.tutorials.approval import decisions
-from app.tutorials.composer import BLOCK_COUNT, fit_rank
+from app.tutorials.composer import BLOCK_COUNT
 from app.tutorials.jobs import PlannedBlock, run_pregeneration
-from app.tutorials.schema import ContentKind, TutorialRecipe
+from app.tutorials.schema import TutorialRecipe
 
 #: The statuses a live run is served from: written and checked, whether reviewed or not.
 SERVABLE = (TutorialBlockStatus.DRAFT, TutorialBlockStatus.APPROVED)
@@ -100,11 +100,14 @@ def plan_live_block(
     curriculum_version_id: int,
     subtopic_id: int,
     level: GuidanceLevel,
-    kinds: Sequence[ContentKind],
+    weights: Mapping[str, float],
     recipes: Mapping[str, TutorialRecipe],
     bank: Sequence[TutorialBlockRow],
 ) -> PlannedBlock | None:
-    """The one block to write for this moment, or ``None`` when nothing should be written."""
+    """The one block to write for this moment, or ``None`` when nothing should be written.
+
+    ``weights`` is ``recipe_id -> weight`` as the composer reads it: missing means 1.0, and a
+    recipe at 0 is never chosen."""
     at_level = [b for b in bank if b.guidance_level == level]
     if len(at_level) >= BLOCK_COUNT[level]:
         return None
@@ -131,10 +134,11 @@ def plan_live_block(
         and recipe.id not in made
         and recipe.id not in rejected
         and (subtopic_id, recipe.id, level.value) not in asked
+        and weights.get(recipe.id, 1.0) > 0
     ]
     if not candidates:
         return None
-    best = min(candidates, key=lambda r: (fit_rank(r, kinds), r.id))
+    best = min(candidates, key=lambda r: (-weights.get(r.id, 1.0), r.id))
     return PlannedBlock(subtopic_id, best.id, level)
 
 

@@ -18,8 +18,12 @@ from app.domain.enums import Difficulty, MasteryBand
 MIN_SCORE = 0.0
 MAX_SCORE = 100.0
 
-#: All subtopic weaknesses start equal, so the first roulette draw is uniform.
-INITIAL_SUBTOPIC_WEAKNESS = 1.0
+#: All subtopic weaknesses start equal, so the first roulette draw is uniform. Halfway, not at
+#: the maximum (ADR-096): a wrong answer can then raise a subtopic above the untouched ones, so
+#: the roulette is drawn toward a mistake rather than only away from right answers.
+INITIAL_SUBTOPIC_WEAKNESS = 0.5
+#: The highest a weakness can reach: a subtopic answered wrong every time.
+MAX_SUBTOPIC_WEAKNESS = 1.0
 
 #: Boundaries on BKT P(known) separating low / medium / high mastery.
 LOW_MASTERY_CEILING = 0.45
@@ -27,10 +31,11 @@ MEDIUM_MASTERY_CEILING = 0.85
 
 #: Sequential topic progression (ADR-047): a topic retires once its mastery
 #: reaches this, and the next topic in curriculum position order becomes
-#: current. Deliberately separate from MEDIUM_MASTERY_CEILING even though an
-#: earlier pass shared one constant for both -- tuning showed topic pacing and
-#: HARD-difficulty banding want different thresholds (docs/ADAPTIVE_TUNING_README.md).
-TOPIC_ADVANCE_CEILING = 0.60
+#: current. Set above MEDIUM_MASTERY_CEILING (ADR-094) so auto mode, like a
+#: focused run, reaches HARD before moving on: with the default BKT parameters
+#: only a correct answer given at mastery >= 0.85 (a HARD question) crosses 0.95.
+#: Was 0.60 (docs/ADAPTIVE_TUNING_README.md).
+TOPIC_ADVANCE_CEILING = 0.95
 
 
 class BKTParameters(BaseModel):
@@ -39,10 +44,54 @@ class BKTParameters(BaseModel):
     p_init: float = Field(default=0.1, ge=0.0, le=1.0)
     p_learn: float = Field(default=0.03, ge=0.0, le=1.0)
     p_guess: float = Field(default=0.3, ge=0.0, le=1.0)
-    p_slip: float = Field(default=0.05, ge=0.0, le=1.0)
+    #: 0.15, not 0.05 (ADR-095): at 0.05 one wrong answer read as near-proof the student never
+    #: knew the topic and sent mastery from 0.57 back to 0.11.
+    p_slip: float = Field(default=0.15, ge=0.0, le=1.0)
 
 
 DEFAULT_BKT_PARAMETERS = BKTParameters()
+
+#: Evidence weight by the answered question's difficulty (ADR-098). A hard question is easier
+#: to miss (more slip) and harder to guess (less guess), so a right answer to it raises mastery
+#: more and a wrong one lowers it less. MEDIUM is the default. The guess here is used only when
+#: the question's format is unknown; otherwise :func:`bkt_parameters_for` takes it from the
+#: format (ADR-099).
+BKT_PARAMETERS_BY_DIFFICULTY: dict[Difficulty, BKTParameters] = {
+    Difficulty.EASY: BKTParameters(p_slip=0.10, p_guess=0.35),
+    Difficulty.MEDIUM: DEFAULT_BKT_PARAMETERS,
+    Difficulty.HARD: BKTParameters(p_slip=0.25, p_guess=0.20),
+}
+
+
+#: The lowest guess for an answer the student writes rather than picks (code, output, a number,
+#: an ordering), by difficulty (ADR-099). Blind chance is near zero, but partial knowledge still
+#: gets some right, more often on an easy question.
+CONSTRUCTED_GUESS: dict[Difficulty, float] = {
+    Difficulty.EASY: 0.15,
+    Difficulty.MEDIUM: 0.10,
+    Difficulty.HARD: 0.05,
+}
+
+
+def bkt_parameters_for(
+    difficulty: Difficulty | str | None, chance: float | None = None
+) -> BKTParameters:
+    """The BKT parameters for an answer to a question of ``difficulty``; medium if unknown.
+
+    ``chance`` is the format's blind-guess rate (0.5 for true/false, 1/options for one-answer
+    multiple choice, 0 for a written answer); the guess is that, but never below the written-
+    answer floor for the difficulty (ADR-099). ``None`` (format unknown) keeps the guess of
+    :data:`BKT_PARAMETERS_BY_DIFFICULTY`.
+    """
+    try:
+        level = Difficulty(difficulty) if difficulty is not None else Difficulty.MEDIUM
+    except ValueError:
+        level = Difficulty.MEDIUM
+    params = BKT_PARAMETERS_BY_DIFFICULTY[level]
+    if chance is None:
+        return params
+    guess = max(min(chance, 0.5), CONSTRUCTED_GUESS[level])
+    return params.model_copy(update={"p_guess": guess})
 
 
 def score_from_tests(passed_tests: int, total_tests: int) -> float:

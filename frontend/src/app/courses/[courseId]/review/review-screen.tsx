@@ -1,10 +1,9 @@
 "use client";
 
-import { AlertCircle, ExternalLink, Loader2 } from "lucide-react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { parseAsInteger, parseAsStringLiteral, useQueryState } from "nuqs";
 import { useMemo } from "react";
 import { toast } from "sonner";
-import { CourseLink } from "@/components/course-link";
 import { PageHeader } from "@/components/page-header";
 import { EmptyState, QueryError, TableSkeleton } from "@/components/query-state";
 import { Button } from "@/components/ui/button";
@@ -20,7 +19,7 @@ import {
 import { useApprovedCurriculum, useReviewQueue, useSubmitReview } from "@/lib/api/queries";
 import type { Schemas } from "@/lib/api/types";
 import { JudgeTrustStrip } from "./components/judge-trust-strip";
-import { JudgeRail, ValidationSummary } from "./components/review-feedback";
+import { JudgeRail } from "./components/review-feedback";
 import { ReviewQuestionContent, ReviewQuestionSurface } from "./components/review-question-content";
 import { ReviewVerdictBar } from "./components/review-verdict-bar";
 import { NextRoundButton, RoundProgressStrip } from "./components/round-progress";
@@ -74,10 +73,10 @@ export function ReviewScreen() {
   const detail = data?.question ?? null;
   const form = useReviewForm(detail);
   // Reject needs no reason any more; an edit needs an actual change.
+  // A figure the browser already knows is invalid must not be submitted.
   const canSubmit =
-    form.difficultyConfirmed &&
-    form.subtopicsConfirmed &&
     form.subtopicIds.length > 0 &&
+    !form.figureError &&
     (form.effectiveDecision !== "edit" || form.changedFields.length > 0);
 
   async function onSubmit() {
@@ -98,39 +97,18 @@ export function ReviewScreen() {
             prompt: form.promptEdit,
             reference_solution: form.referenceEdit,
             tests: form.testsEdit,
+            ...(form.changedFields.includes("figure") ? { figure: form.figureEdit } : {}),
           }
         : {}),
     };
 
     try {
-      const review = await submitReview.mutateAsync({
+      // No toast on success: moving to the next question is the confirmation; the
+      // outcome is recorded server-side either way.
+      await submitReview.mutateAsync({
         questionId: detail.question.id,
         body,
       });
-
-      const outcome = review.outcome;
-      if (!outcome) {
-        toast.info("Review saved", {
-          description: "Saved, but there was no completed judge outcome to compare against.",
-        });
-      } else {
-        const destructive = outcome.cell === "missed" || outcome.cell === "confirmed_bad";
-        // `action` says the lesson is learned next round; nothing was relearned yet (ADR-063).
-        const description = [
-          outcome.action,
-          outcome.attributed_labels.length > 0
-            ? `Judges named at fault: ${outcome.attributed_labels.join(", ")}.`
-            : "",
-        ]
-          .filter(Boolean)
-          .join(" ");
-
-        if (destructive) {
-          toast.error(outcome.cell.replace(/_/g, " "), { description });
-        } else {
-          toast.success(outcome.cell.replace(/_/g, " "), { description });
-        }
-      }
 
       if (!detail.question.audit) {
         await setAfter(detail.question.id);
@@ -141,9 +119,23 @@ export function ReviewScreen() {
     }
   }
 
+  const progress = data ? (
+    <>
+      <span className="whitespace-nowrap text-[13px]">
+        <strong>{data.reviewed}</strong> of {data.total} reviewed · {data.remaining} left
+        {data.mode === "scoreable" ? ` · ${data.scoreable_remaining} scoreable left` : null}
+      </span>
+      <Progress
+        value={data.total ? (data.reviewed / data.total) * 100 : 0}
+        className="review-progress h-1.5 w-24 shrink-0"
+      />
+      <JudgeTrustStrip curriculumVersionId={curriculumVersionId} />
+    </>
+  ) : null;
+
   return (
-    <div data-review-theme={theme} className="review-theme-root flex min-w-0 flex-col gap-6">
-      <div className="review-header-sticky sticky top-0 z-30 -mx-6 px-6 pt-1 pb-4">
+    <div data-review-theme={theme} className="review-theme-root flex min-w-0 flex-col gap-3">
+      <div className="review-header-sticky sticky top-0 z-30 -mx-6 px-6 pt-1 pb-3">
         <PageHeader
           title="Review Queue"
           summary="Review the questions for better alignment."
@@ -194,17 +186,10 @@ export function ReviewScreen() {
       {isError ? <QueryError error={error} /> : null}
       {isPending ? <TableSkeleton rows={6} /> : null}
 
-      {data ? (
-        <div className="review-panel flex flex-wrap items-center gap-x-5 gap-y-2 rounded-[1rem] border px-4 py-2.5">
-          <span className="whitespace-nowrap text-sm">
-            <strong>{data.reviewed}</strong> of {data.total} reviewed · {data.remaining} left
-            {data.mode === "scoreable" ? ` · ${data.scoreable_remaining} scoreable left` : null}
-          </span>
-          <Progress
-            value={data.total ? (data.reviewed / data.total) * 100 : 0}
-            className="review-progress h-1.5 w-32 shrink-0"
-          />
-          <JudgeTrustStrip curriculumVersionId={curriculumVersionId} />
+      {/* With a question open, the progress line rides in the judges card's header. */}
+      {data && !detail ? (
+        <div className="review-panel flex flex-wrap items-center gap-x-4 gap-y-1 rounded-[1rem] border px-4 py-2">
+          {progress}
         </div>
       ) : null}
       {data && !detail ? (
@@ -261,14 +246,26 @@ export function ReviewScreen() {
               </div>
             </div>
           ) : null}
-          <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
-            <div className="min-w-0 space-y-4">
+          <JudgeRail
+            key={`judges-${detail.question.id}`}
+            detail={detail}
+            subtopicNames={subtopicNames}
+            summary={progress}
+          />
+          {/* The question beside its options, explanation and tests. */}
+          <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
+            <div className="min-w-0">
               <ReviewQuestionSurface
                 detail={detail}
                 isInlineEditing={form.isInlineEditing}
                 promptEdit={form.promptEdit}
                 onPromptEdit={form.setPromptEdit}
+                figureEdit={form.figureEdit}
+                onFigureEdit={form.setFigureEdit}
+                onFigureError={form.setFigureError}
               />
+            </div>
+            <div key={`content-${detail.question.id}`} className="min-w-0 space-y-4">
               <ReviewQuestionContent
                 detail={detail}
                 isInlineEditing={form.isInlineEditing}
@@ -279,28 +276,6 @@ export function ReviewScreen() {
                 onReferenceEdit={form.setReferenceEdit}
                 onTestsEdit={form.setTestsEdit}
               />
-              <ValidationSummary detail={detail} />
-            </div>
-
-            <div className="min-w-0 space-y-4">
-              <JudgeRail detail={detail} subtopicNames={subtopicNames} />
-              <Card className="review-panel border">
-                <CardHeader>
-                  <div className="review-eyebrow">Context</div>
-                  <CardTitle>Question detail</CardTitle>
-                  <CardDescription>
-                    Open the full detail page without leaving the bank permanently.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Button asChild variant="outline" className="w-full justify-between">
-                    <CourseLink href={`/questions/${detail.question.id}`}>
-                      Open detail page
-                      <ExternalLink className="size-4" />
-                    </CourseLink>
-                  </Button>
-                </CardContent>
-              </Card>
             </div>
           </div>
 
@@ -310,10 +285,6 @@ export function ReviewScreen() {
             difficulty={form.difficulty}
             subtopicIds={form.subtopicIds}
             subtopicOptions={subtopicOptions}
-            difficultyConfirmed={form.difficultyConfirmed}
-            subtopicsConfirmed={form.subtopicsConfirmed}
-            onConfirmDifficulty={form.confirmDifficulty}
-            onConfirmSubtopics={form.confirmSubtopics}
             comment={form.comment}
             reasons={form.reasons}
             onReasonsChange={form.setReasons}

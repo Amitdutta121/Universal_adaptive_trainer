@@ -57,6 +57,11 @@ class QuestionSpec(BaseModel):
     #: Round specs only: the facet of the subtopic this question must assess
     #: (:mod:`app.generation.facets`).
     facet: str | None = None
+    #: The registered blueprint the question is generated from (ADR-086). The primary
+    #: selector when set: ``question_type`` is then derived from it
+    #: (:func:`app.assessment.blueprints.compat_question_type`) only so rows keyed by type
+    #: keep working. ``None`` on a legacy request, generated through ``question_type``.
+    blueprint_id: str | None = None
 
     @property
     def is_round_spec(self) -> bool:
@@ -71,6 +76,8 @@ class QuestionSpec(BaseModel):
         exclude = set() if self.is_round_spec else {"target_subtopic_id", "style_id"}
         if self.facet is None:
             exclude.add("facet")
+        if self.blueprint_id is None:
+            exclude.add("blueprint_id")
         return self.model_dump(mode="json", exclude=exclude or None)
 
 
@@ -132,26 +139,43 @@ def build_question_spec(
     session: Session,
     *,
     curriculum_version_id: int,
-    question_type: QuestionType,
+    question_type: QuestionType | None = None,
     difficulty: Difficulty,
     source_chunk_ids: list[str],
     seed: str | None = None,
     target_subtopic_id: int | None = None,
     style_id: str | None = None,
     facet: str | None = None,
+    blueprint_id: str | None = None,
 ) -> QuestionSpec:
     """Resolve and validate one generation request before the model runs.
 
     ``target_subtopic_id`` / ``style_id`` (and ``facet``) make it a round spec; the target
-    must be a subtopic of this version.
+    must be a subtopic of this version. ``blueprint_id`` selects a registered blueprint
+    (ADR-086) and decides ``question_type``; without one, ``question_type`` is required.
 
     Raises:
         InvalidQuestionSpecError: the curriculum is not approved, a source
-            chunk is missing, the target subtopic is not in the version, or the
-            question type is not built yet.
+            chunk is missing, the target subtopic is not in the version, the
+            blueprint is not registered, or the question type is not built yet.
     """
     from app.question_types import implemented_types
 
+    if blueprint_id is not None:
+        from app.assessment.blueprints import BLUEPRINTS_BY_ID, compat_question_type
+
+        blueprint = BLUEPRINTS_BY_ID.get(blueprint_id)
+        if blueprint is None:
+            raise InvalidQuestionSpecError(
+                "This blueprint is not registered.",
+                detail=f"No blueprint {blueprint_id!r} in app.assessment.blueprints.",
+            )
+        question_type = compat_question_type(blueprint)
+    elif question_type is None:
+        raise InvalidQuestionSpecError(
+            "A generation request needs a blueprint or a question type.",
+            detail="Pass blueprint_id (or question_type for a legacy request).",
+        )
     if question_type not in implemented_types():
         raise InvalidQuestionSpecError(
             "This question type cannot be generated yet.",
@@ -188,6 +212,7 @@ def build_question_spec(
             target_subtopic_id=target_subtopic_id,
             style_id=style_id,
             facet=facet if target_subtopic_id is not None else None,
+            blueprint_id=blueprint_id,
         )
     except ValidationError as exc:
         raise InvalidQuestionSpecError(

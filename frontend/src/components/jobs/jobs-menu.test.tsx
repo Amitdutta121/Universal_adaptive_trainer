@@ -19,9 +19,14 @@ vi.mock("@tanstack/react-query", async (importOriginal) => ({
 }));
 
 let jobs: Job[] = [];
+/** True while the jobs query has not answered yet (`data` undefined). */
+let jobsLoading = false;
 vi.mock("@/lib/api/queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/queries")>()),
-  useJobs: () => ({ isPending: false, isError: false, data: { jobs } }),
+  useJobs: () =>
+    jobsLoading
+      ? { isPending: true, isError: false, data: undefined }
+      : { isPending: false, isError: false, data: { jobs } },
   useCancelJob: () => ({ mutateAsync: vi.fn(), isPending: false }),
   useRetryJob: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
@@ -92,6 +97,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  jobsLoading = false;
   toast.success.mockClear();
   toast.error.mockClear();
   invalidateQueries.mockClear();
@@ -181,6 +187,22 @@ describe("JobsMenu", () => {
   it("does not announce jobs that had already finished when the page loaded", () => {
     jobs = [failed, judged];
     renderMenu();
+
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("does not announce past jobs when the list arrives after a page refresh", () => {
+    jobsLoading = true;
+    const { rerender } = renderMenu();
+
+    jobsLoading = false;
+    jobs = [failed, judged];
+    rerender(
+      <NuqsTestingAdapter>
+        <JobsMenu />
+      </NuqsTestingAdapter>,
+    );
 
     expect(toast.success).not.toHaveBeenCalled();
     expect(toast.error).not.toHaveBeenCalled();

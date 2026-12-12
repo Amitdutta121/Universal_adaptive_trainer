@@ -104,8 +104,6 @@ def check_shared(question: Question, session: Session | None) -> list[QuestionCh
     """Check required curriculum, source, type, and difficulty grounding."""
     taxonomy_ids_valid = _has_approved_taxonomy_ids(question, session)
     source_chunks_valid = _has_existing_source_chunks(question, session)
-    question_type_valid = question.question_type is not None
-
     checks = [
         make_check(
             "approved_taxonomy_ids",
@@ -125,11 +123,7 @@ def check_shared(question: Question, session: Session | None) -> list[QuestionCh
                 else "Source chunk IDs are missing or do not exist."
             ),
         ),
-        make_check(
-            "allowed_question_type",
-            question_type_valid,
-            "Allowed question type" if question_type_valid else "Question type is not allowed.",
-        ),
+        _format_check(question),
         make_check("allowed_difficulty", True, "Allowed difficulty"),
     ]
     claim = _claim_check(question)
@@ -139,6 +133,27 @@ def check_shared(question: Question, session: Session | None) -> list[QuestionCh
     if fences is not None:
         checks.append(fences)
     return checks
+
+
+def _format_check(question: Question) -> QuestionCheck:
+    """A blueprint question (ADR-086) must name a registered blueprint; a legacy question,
+    without one, must name a question type."""
+    if question.blueprint_id is not None:
+        from app.assessment.blueprints import BLUEPRINTS_BY_ID
+
+        registered = question.blueprint_id in BLUEPRINTS_BY_ID
+        return make_check(
+            "allowed_blueprint",
+            registered,
+            "Registered blueprint" if registered else "Blueprint is not registered.",
+            None if registered else f"No blueprint {question.blueprint_id!r} is registered.",
+        )
+    valid = question.question_type is not None
+    return make_check(
+        "allowed_question_type",
+        valid,
+        "Allowed question type" if valid else "Question type is not allowed.",
+    )
 
 
 def _fence_check(question: Question) -> QuestionCheck | None:

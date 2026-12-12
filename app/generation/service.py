@@ -8,6 +8,7 @@ learned for its type.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Sequence
 from datetime import datetime
 
@@ -15,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.domain.enums import Difficulty, EvaluationTrigger, JudgeMetricId, QuestionType
 from app.domain.questions import Question
-from app.errors import InvalidQuestionSpecError
+from app.errors import DomainRuleError, InvalidQuestionSpecError
 from app.evaluation import (
     PedagogicalEvaluation,
     PedagogicalJudge,
@@ -24,9 +25,16 @@ from app.evaluation import (
     skipped_evaluation,
 )
 from app.evaluation.custom import CustomRule
-from app.evaluation.schema import MetricStatus
+from app.evaluation.schema import MetricStatus, PedagogicalEvalStatus
+from app.generation.attempts import MAX_GENERATION_ATTEMPTS
 from app.generation.base import BaseQuestionGenerator
 from app.generation.batch import ChunkQuestionRequest, compile_chunk_requests
+from app.generation.computed import ComputedQuestionResult, generate_computed_question
+from app.generation.programmatic import (
+    MAX_PROGRAM_ATTEMPTS,
+    ProgrammaticQuestionResult,
+    generate_programmatic_question,
+)
 from app.generation.prompts import RoundExamples
 from app.generation.review import ConceptCheck, DuplicateCheck, RoundReview
 from app.generation.solve import BlindSolve
@@ -35,6 +43,9 @@ from app.ingestion import SourceRetrieval
 from app.llm import StructuredLLMClient
 from app.persistence.models import CurriculumVersionRow, QuestionRow, QuestionSimilarityRow
 from app.persistence.repositories import QuestionRepository, source_chunk_ids
+from app.stimuli import stimulus_as_text
+
+logger = logging.getLogger(__name__)
 
 
 class GenerationService:
@@ -72,11 +83,12 @@ class GenerationService:
         self,
         *,
         curriculum_version_id: int,
-        question_type: QuestionType,
+        question_type: QuestionType | None = None,
         difficulty: Difficulty,
         source_chunk_ids: list[str] | None = None,
         book_id: int | None = None,
         seed: str | None = None,
+        blueprint_id: str | None = None,
     ) -> list[QuestionRow]:
         """Generate and persist one question for each explicit chunk, or each of a book's.
 
@@ -88,6 +100,9 @@ class GenerationService:
         Each chunk commits on its own. A partly finished batch is therefore a
         real outcome: if the provider fails on the fourth of six chunks, three
         questions are kept and the caller sees the error (ADR-032).
+
+        ``blueprint_id`` (ADR-086) selects a registered blueprint instead of a legacy
+        ``question_type``.
         """
         chunk_ids = self._resolve_chunk_ids(source_chunk_ids, book_id)
         version = require_approved_version(self._session, curriculum_version_id)
@@ -99,6 +114,7 @@ class GenerationService:
                 difficulty=difficulty,
                 source_chunk_ids=[chunk_id],
                 seed=seed,
+                blueprint_id=blueprint_id,
             )
             for chunk_id in chunk_ids
         ]
@@ -181,6 +197,11 @@ class GenerationService:
         rows = self._generate_specs(
             [spec], version=version, instructor_feedback=feedback, run_id=run_id
         )
+        if not rows:
+            raise DomainRuleError(
+                "The new question was dropped: its program could not make usable copies.",
+                detail="Ask for the new version again.",
+            )
         new_row = rows[0]
         new_row.regenerated_from_question_id = source.id
         new_row.regeneration_feedback = feedback
@@ -210,15 +231,28 @@ class GenerationService:
         run_id = run_id or new_run_id()
         rows = []
         for spec in specs:
-            # The generator validated every attempt and carries the report for the
-            # one it settled on, so there is nothing left to check here.
-            question = self._generator.generate_one(
-                spec, version=version, instructor_feedback=instructor_feedback
-            )
-            row = self._questions.add(self._row_from_question(question))
-            report = question.validation_report or self._validator.validate(question)
-            row.validation_report = report
-            row.status = report.resulting_status()
+            if _is_programmatic(spec):
+                # A program writes it; a rejected program stores nothing.
+                result = self._programmatic_question(
+                    spec, version=version, instructor_feedback=instructor_feedback
+                )
+                if result.row is None or result.row.validation_report is None:
+                    logger.warning("Dropped a %s question: %s", spec.blueprint_id, result.problems)
+                    if on_question is not None:
+                        on_question()
+                    continue
+                row = result.row
+                report = result.row.validation_report
+            else:
+                # The generator validated every attempt and carries the report for the
+                # one it settled on, so there is nothing left to check here.
+                question = self._generator.generate_one(
+                    spec, version=version, instructor_feedback=instructor_feedback
+                )
+                row = self._questions.add(self._row_from_question(question))
+                report = question.validation_report or self._validator.validate(question)
+                row.validation_report = report
+                row.status = report.resulting_status()
             evaluation = (
                 self._judge.evaluate(Question.model_validate(row))
                 if report.passed
@@ -255,8 +289,13 @@ class GenerationService:
         duplicates: DuplicateCheck | None = None,
         concepts: ConceptCheck | None = None,
         solver: BlindSolve | None = None,
+        judges: bool = True,
     ) -> QuestionRow | None:
         """Generate one round question, judged inside the retry loop; ``None`` when dropped.
+
+        ``judges=False`` (live questions, ADR-100) skips the AI judges: the deterministic checks
+        and ``duplicates`` still run, a skipped evaluation is stored, and the question always
+        waits for the professor instead of being auto-approved.
 
         docs/QUESTION_SETUP_PLAN.md step 4: generate -> answer check -> difficulty judge ->
         topic judge -> custom rules. Any failure is fed back as a correction; after
@@ -279,21 +318,47 @@ class GenerationService:
         A hard cell does this in two steps. First it generates a medium question and
         keeps it only when the answer check passes. Then it asks for a harder question
         made from that one, and the difficulty judge runs on the harder question.
+
+        A style with a computed figure is written by a program instead
+        (:func:`app.generation.computed.generate_computed_question`, ADR-080): asked once at
+        the cell's difficulty, its copy 0 judged like any question, and stored with its copies.
         """
         if not spec.is_round_spec:
             raise InvalidQuestionSpecError(
                 "Round generation needs a target subtopic.",
                 detail="Use generate_for_chunks for chunk-only specs.",
             )
+        style = self._generator.style_for(spec, version)
+        programmatic = _is_programmatic(spec)
+        computed = programmatic or (
+            spec.blueprint_id is None and style is not None and style.figure == "computed"
+        )
         review = RoundReview(
-            self._judge,
+            self._judge if judges else None,
             rules,
             spec=spec,
             client=self._client,
             duplicates=duplicates,
             concepts=concepts,
             solver=solver,
+            max_attempts=MAX_PROGRAM_ATTEMPTS if computed else MAX_GENERATION_ATTEMPTS,
         )
+        if programmatic:
+            result = self._programmatic_question(
+                spec, version=version, review=review, examples=examples, round_id=round_id
+            )
+            return self._finish_program_round(
+                result, spec, review, round_id=round_id, run_id=run_id
+            )
+        if computed:
+            return self._computed_round_question(
+                spec,
+                version=version,
+                review=review,
+                examples=examples,
+                round_id=round_id,
+                run_id=run_id,
+            )
         question = self._question_for_round(spec, version=version, review=review, examples=examples)
         if not question.generation_attempts or not question.generation_attempts[-1].usable:
             self._maybe_store_audit(spec, review, round_id)
@@ -307,11 +372,105 @@ class GenerationService:
         row.style_id = spec.style_id
         row.round_id = round_id
         row.target_subtopic_id = spec.target_subtopic_id
-        row.solve_flag = review.last_solve_flag
         row = self._questions.add(row)
         report = question.validation_report or self._validator.validate(question)
         row.validation_report = report
         row.status = report.resulting_status()
+        return self._finish_round_question(
+            row, spec, review, evaluation, round_id=round_id, run_id=run_id
+        )
+
+    def _programmatic_question(
+        self,
+        spec: QuestionSpec,
+        *,
+        version: CurriculumVersionRow,
+        instructor_feedback: str | None = None,
+        review: RoundReview | None = None,
+        examples: RoundExamples | None = None,
+        round_id: int | None = None,
+    ) -> ProgrammaticQuestionResult:
+        """Ask for and store a programmatic blueprint question (its program and K copies)."""
+        prepared = self._generator.prepare(
+            spec, version=version, instructor_feedback=instructor_feedback, examples=examples
+        )
+        return generate_programmatic_question(
+            self._session,
+            spec,
+            version=version,
+            system=prepared.system,
+            prompt=prepared.prompt,
+            client=self._client,
+            validator=self._validator,
+            review=review,
+            sources=prepared.sources,
+            round_id=round_id,
+            personalization_context=prepared.instruction_stamp,
+        )
+
+    def _finish_program_round(
+        self,
+        result: ProgrammaticQuestionResult | ComputedQuestionResult,
+        spec: QuestionSpec,
+        review: RoundReview,
+        *,
+        round_id: int | None,
+        run_id: str | None,
+    ) -> QuestionRow | None:
+        """Keep a program-written round question only when its copy 0 was judged; otherwise
+        delete what was flushed and keep at most an audit draft."""
+        evaluation = review.last_evaluation
+        if result.row is None or evaluation is None:
+            if result.row is not None:
+                for variant in result.variants:
+                    self._session.delete(variant)
+                self._session.delete(result.row)
+                self._session.flush()
+            self._maybe_store_audit(spec, review, round_id)
+            return None
+        return self._finish_round_question(
+            result.row, spec, review, evaluation, round_id=round_id, run_id=run_id
+        )
+
+    def _computed_round_question(
+        self,
+        spec: QuestionSpec,
+        *,
+        version: CurriculumVersionRow,
+        review: RoundReview,
+        examples: RoundExamples | None,
+        round_id: int | None,
+        run_id: str | None,
+    ) -> QuestionRow | None:
+        """A round question of a computed-figure style: a program, K copies, then the tail."""
+        prepared = self._generator.prepare(spec, version=version, examples=examples)
+        result = generate_computed_question(
+            self._session,
+            spec,
+            version=version,
+            system=prepared.system,
+            prompt=prepared.prompt,
+            client=self._client,
+            validator=self._validator,
+            review=review,
+            sources=prepared.sources,
+            round_id=round_id,
+            personalization_context=prepared.instruction_stamp,
+        )
+        return self._finish_program_round(result, spec, review, round_id=round_id, run_id=run_id)
+
+    def _finish_round_question(
+        self,
+        row: QuestionRow,
+        spec: QuestionSpec,
+        review: RoundReview,
+        evaluation: PedagogicalEvaluation,
+        *,
+        round_id: int | None,
+        run_id: str | None,
+    ) -> QuestionRow:
+        """Store the judgement that passed a round question, its flags, and route it."""
+        row.solve_flag = review.last_solve_flag
         evaluation = evaluation.model_copy(update={"question_id": row.id})
         stored = record_evaluation(
             self._session,
@@ -338,7 +497,9 @@ class GenerationService:
             self._session,
             row,
             review.last_custom,
-            hold_for_review=review.last_same_concept is not None
+            hold_for_review=review.last_evaluation is None
+            or review.last_evaluation.status is PedagogicalEvalStatus.SKIPPED
+            or review.last_same_concept is not None
             or review.last_solve_flag is not None
             or any(match.duplicate for match in review.last_similar),
         )
@@ -394,6 +555,7 @@ class GenerationService:
             subtopic_ids=question.subtopic_ids,
             kind=question.kind,
             question_type=question.question_type,
+            blueprint_id=question.blueprint_id,
             difficulty=question.difficulty,
             status=question.status,
             prompt=question.prompt,
@@ -444,6 +606,11 @@ class GenerationService:
         row.audit = True
         row.audit_metric = metric
         row.audit_reason = _audit_reason(evaluation, metric)
+        # A computed-figure draft carries its program in ``content`` for repairs; it is
+        # stored apart, as on a kept question, so it never reaches a student.
+        content = dict(row.content or {})
+        row.figure_program = content.pop("program", None)
+        row.content = content
         row = self._questions.add(row)
         report = question.validation_report or self._validator.validate(question)
         row.validation_report = report
@@ -467,7 +634,7 @@ def regeneration_spec(session: Session, row: QuestionRow) -> QuestionSpec:
     :func:`build_question_spec` so a since-deleted chunk or a curriculum that is no
     longer approved is reported before any model call.
     """
-    if row.question_type is None:
+    if row.question_type is None and row.blueprint_id is None:
         raise InvalidQuestionSpecError(
             "This question has no recorded type.",
             detail="Generate a fresh question instead of regenerating this one.",
@@ -486,6 +653,7 @@ def regeneration_spec(session: Session, row: QuestionRow) -> QuestionSpec:
     seed = (row.spec or {}).get("seed")
     return build_question_spec(
         session,
+        blueprint_id=row.blueprint_id,
         curriculum_version_id=row.curriculum_version_id,
         question_type=row.question_type,
         difficulty=row.difficulty,
@@ -519,16 +687,31 @@ def _harden_follow_up(seed: Question) -> str:
     """Tell the model to make a passing question harder without breaking the answer check."""
     content = seed.content if isinstance(seed.content, dict) else {}
     code = content.get("code")
+    stimulus = stimulus_as_text(content.get("stimulus"))
     lines = [
         "This question already passes the answer check. Make a harder question from it.",
         "Keep the same subtopic and the same question type.",
         "The harder question must still pass the answer check.",
+        "Make it hard as the difficulty levels above define it, for the student they "
+        "describe: compose more taught ideas or add one ordinary edge case. Do not reach "
+        "for obscure behaviour or ideas the section does not teach.",
         "",
         f"Prompt:\n{seed.prompt}",
     ]
     if isinstance(code, str) and code.strip():
         lines.append(f"Code:\n{code}")
+    if stimulus:
+        lines.append(stimulus)
     solution = seed.reference_solution
     if isinstance(solution, str) and solution.strip() and solution != code:
         lines.append(f"Reference solution:\n{solution}")
     return "\n".join(lines)
+
+
+def _is_programmatic(spec: QuestionSpec) -> bool:
+    """Whether ``spec`` names a blueprint whose questions are written by a program."""
+    if spec.blueprint_id is None:
+        return False
+    from app.assessment.blueprints import get_blueprint
+
+    return get_blueprint(spec.blueprint_id).mode == "programmatic"

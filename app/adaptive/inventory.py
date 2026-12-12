@@ -9,6 +9,7 @@ additive opt-in for integrations creating sets directly.
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.assessment.catalog import retired_types
 from app.domain.enums import Difficulty, QuestionStatus
 from app.persistence.models import QuestionRow, QuestionSetVersionRow
 from app.persistence.repositories import QuestionSetRepository
@@ -35,7 +36,10 @@ class StudentBank:
 
     def questions(self, set_id: int) -> list[QuestionRow]:
         row = self.sets.get(set_id)
-        stmt = select(QuestionRow).where(QuestionRow.status == QuestionStatus.APPROVED)
+        stmt = select(QuestionRow).where(
+            QuestionRow.status == QuestionStatus.APPROVED,
+            QuestionRow.question_type.not_in(list(retired_types())),
+        )
         if is_live_set(row):
             stmt = stmt.where(QuestionRow.curriculum_version_id == row.curriculum_version_id)
         else:

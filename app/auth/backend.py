@@ -48,7 +48,7 @@ cookie_transport = CookieTransport(
     # Plain HTTP in development (no TLS on localhost); the frontend rewrite
     # (`frontend/next.config.ts`) keeps every request same-origin regardless,
     # so `samesite="lax"` is enough -- this only needs to loosen for HTTPS.
-    cookie_secure=not get_settings().is_development,
+    cookie_secure=get_settings().secure_cookies,
     cookie_samesite="lax",
 )
 

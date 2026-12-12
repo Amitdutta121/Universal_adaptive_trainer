@@ -460,7 +460,14 @@ def test_a_python_course_runs_the_same_way(
         for question_type, draft in drafts.items()
     }
 
-    assert [call["system"] for call in fake_llm.generation_calls] == [COMMON_SYSTEM] * 2
+    # A new course enables every offerable blueprint (ADR-086), numeric and equation ones
+    # included, so its prompt adds the LaTeX math wording; the Python grounding is the
+    # shipped one, byte for byte.
+    systems = [call["system"] for call in fake_llm.generation_calls]
+    assert len(systems) == 2 and systems[0] == systems[1]
+    grounding = COMMON_SYSTEM.split("\n\n", 1)[0]
+    assert systems[0].split("\n\n", 1)[0] == grounding
+    assert "$...$" in systems[0]
     for detail in details.values():
         _assert_valid_and_judged(detail)
     assert {d["pedagogical_eval"]["rubric_version"] for d in details.values()} == {

@@ -204,3 +204,99 @@ export function GradingNote({
     </div>
   );
 }
+
+type BlueprintGroupOut = Schemas["BlueprintGroupOut"];
+type BlueprintOut = Schemas["BlueprintOut"];
+
+/** Every blueprint this install can offer: what a new course enables unless changed. */
+export function offerableBlueprintIds(groups: readonly BlueprintGroupOut[]): string[] {
+  return groups.flatMap((group) =>
+    group.blueprints.filter((blueprint) => blueprint.offerable).map((blueprint) => blueprint.id),
+  );
+}
+
+function BlueprintCheckbox({
+  blueprint,
+  checked,
+  onChange,
+}: {
+  blueprint: BlueprintOut;
+  checked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  const inputId = `blueprint-${blueprint.id}`;
+  return (
+    <label
+      htmlFor={inputId}
+      className={cn(
+        "flex items-start gap-3 rounded-lg border px-3 py-2 transition-colors",
+        blueprint.offerable ? "cursor-pointer hover:bg-muted/40" : "cursor-not-allowed opacity-60",
+        checked && "border-primary/50 bg-[var(--accent-wash)]/40",
+      )}
+    >
+      <input
+        id={inputId}
+        type="checkbox"
+        className="mt-0.5 size-4 accent-[var(--accent-solid)]"
+        checked={checked}
+        disabled={!blueprint.offerable}
+        onChange={(event) => onChange(event.target.checked)}
+      />
+      <span className="min-w-0 flex-1">
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="font-medium text-sm">{blueprint.label}</span>
+          {!blueprint.offerable ? (
+            <Badge variant="outline" className="font-normal text-[11px]">
+              Coming soon
+            </Badge>
+          ) : null}
+        </span>
+        <span className="mt-0.5 block font-mono text-[11px] text-muted-foreground">
+          {blueprint.id}
+        </span>
+        {blueprint.verified_by ? (
+          <span className="mt-0.5 block text-muted-foreground text-xs">{blueprint.verified_by}</span>
+        ) : null}
+      </span>
+    </label>
+  );
+}
+
+/**
+ * The fixed question-blueprint catalog (ADR-086), grouped as the server groups it, as checkboxes.
+ * Only offerable blueprints can be ticked.
+ */
+export function BlueprintGroups({
+  groups,
+  chosen,
+  setBlueprint,
+}: {
+  groups: readonly BlueprintGroupOut[];
+  chosen: ReadonlySet<string>;
+  setBlueprint: (id: string, on: boolean) => void;
+}) {
+  return (
+    <div className="space-y-4">
+      {groups.map((group) =>
+        group.blueprints.length === 0 ? null : (
+          <section key={group.id} className="space-y-2" aria-label={group.title}>
+            <div className="flex items-baseline gap-2">
+              <h3 className="font-medium text-sm">{group.title}</h3>
+              <span className="text-muted-foreground text-xs">{group.hint}</span>
+            </div>
+            <div className="grid gap-2 md:grid-cols-2">
+              {group.blueprints.map((blueprint) => (
+                <BlueprintCheckbox
+                  key={blueprint.id}
+                  blueprint={blueprint}
+                  checked={chosen.has(blueprint.id)}
+                  onChange={(next) => setBlueprint(blueprint.id, next)}
+                />
+              ))}
+            </div>
+          </section>
+        ),
+      )}
+    </div>
+  );
+}

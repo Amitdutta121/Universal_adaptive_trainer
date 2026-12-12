@@ -17,23 +17,31 @@ import {
   occurrenceKeys,
   presentTests,
 } from "@/app/courses/[courseId]/review/review-utils";
+import { QuestionExplanation } from "@/components/question-explanation";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import type { QuestionDetail } from "@/lib/api/types";
+
+/** For a type whose student answer key says everything the reviewer needs. */
+export function NoReviewerExtras() {
+  return null;
+}
 
 export function ExplanationPanel({ detail }: { detail: QuestionDetail }) {
   const text = explanation(detail);
   if (!text) return null;
   return (
-    <Card className="review-panel border">
+    <Card size="sm" className="review-panel border">
       <CardHeader>
-        <CardTitle>Explanation</CardTitle>
-        <CardDescription>Shown to the student after answering.</CardDescription>
+        <CardTitle className="flex items-baseline gap-2">
+          Explanation
+          <span className="font-normal text-[var(--review-muted)] text-xs">
+            shown to the student after answering
+          </span>
+        </CardTitle>
       </CardHeader>
       <CardContent>
-        <p className="whitespace-pre-wrap text-[14px] text-[var(--review-foreground-2)] leading-7">
-          {text}
-        </p>
+        <QuestionExplanation text={text} collapsible />
       </CardContent>
     </Card>
   );

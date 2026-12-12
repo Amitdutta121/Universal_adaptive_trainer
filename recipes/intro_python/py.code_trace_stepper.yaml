@@ -8,7 +8,6 @@ prompt: |
   worth explaining: what that line does to the variables or the output, in one sentence each.
   Never describe values you have not seen run: the stepper shows the recorded run beside your
   notes, so a note says what the line does, not what a variable ends up holding.
-fits: [code]
 guidance_levels: [worked, faded]
 inputs: [subtopic, chunks, code]
 tool: python_trace

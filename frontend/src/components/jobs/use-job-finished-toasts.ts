@@ -16,7 +16,11 @@ import { qk } from "@/lib/api/queries";
 import type { Job } from "@/lib/api/types";
 import { isActive, outcomeText } from "./job-display";
 
-export function useJobFinishedToasts(jobs: readonly Job[], onView: (jobId: string) => void) {
+export function useJobFinishedToasts(
+  /** `undefined` while the list is still loading: not a baseline, or a refresh announces every past job. */
+  jobs: readonly Job[] | undefined,
+  onView: (jobId: string) => void,
+) {
   const client = useQueryClient();
   // Status per job id at the previous refetch. `null` until the first list arrives, so
   // jobs that were already finished on page load are not announced.
@@ -25,6 +29,7 @@ export function useJobFinishedToasts(jobs: readonly Job[], onView: (jobId: strin
   viewRef.current = onView;
 
   useEffect(() => {
+    if (jobs === undefined) return;
     const before = previous.current;
     previous.current = new Map(jobs.map((job) => [job.id, job.status]));
     if (before === null) return;

@@ -11,6 +11,8 @@ import type { NextConfig } from "next";
 const API_ORIGIN = process.env.API_ORIGIN ?? "http://127.0.0.1:8000";
 
 const nextConfig: NextConfig = {
+  // Lets a production build (`NEXT_DIST_DIR=.next-prod`) sit beside a running dev server's `.next`.
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API_ORIGIN}/api/:path*` }];
   },
@@ -37,6 +39,10 @@ const nextConfig: NextConfig = {
     // dozen-plus gaps easily exceeds 30s even though the backend keeps working
     // and the request eventually succeeds server-side.
     proxyTimeout: 600_000,
+    // Chat/book uploads go through the /api rewrite. Next buffers the body and
+    // defaults to 10 MB; past that it truncates and the POST never finishes
+    // cleanly. Match MAX_BOOK_UPLOAD_MB (200).
+    proxyClientMaxBodySize: "200mb",
   },
 };
 

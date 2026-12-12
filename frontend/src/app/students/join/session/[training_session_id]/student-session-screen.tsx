@@ -11,6 +11,7 @@ import {
   Lightbulb,
   Loader2,
   Sparkles,
+  Target,
   XCircle,
 } from "lucide-react";
 import type { Route } from "next";
@@ -25,7 +26,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StudentTutorialBlocks } from "@/components/tutorial/student-tutorial-blocks";
 import { Progress } from "@/components/ui/progress";
-import { PromptText } from "@/components/prompt-text";
+import { QuestionBody } from "@/components/question-body";
+import { asStimulus, promptStimulus } from "@/components/stimulus/stimulus-renderer";
+import { PythonCodeView } from "@/components/python-code";
+import { QuestionCode } from "@/components/question-code";
+import { QuestionExplanation } from "@/components/question-explanation";
 import {
   Sheet,
   SheetContent,
@@ -35,11 +40,13 @@ import {
 } from "@/components/ui/sheet";
 import { ApiError } from "@/lib/api/client";
 import {
+  runAttemptCode,
   useAnswerAttempt,
   useAttemptReview,
   useEndTrainingSession,
   useNextQuestion,
   useRequestLiveQuestion,
+  useStartTrainingSession,
   useTrainingSession,
   useTrainingSessionProgress,
 } from "@/lib/api/queries";
@@ -50,12 +57,10 @@ import type {
   ServedQuestionOut,
   StudentProgressOut,
 } from "@/lib/api/types";
-import {
-  questionTypeUI,
-  questionTypeLabel as registryTypeLabel,
-} from "@/lib/question-types/registry";
+import { questionUI, questionTypeLabel as registryTypeLabel } from "@/lib/question-types/registry";
 import { CodeAnswerInput } from "@/lib/question-types/text-answer";
 import { cn } from "@/lib/utils";
+import { studyCourseForStudent } from "../../../study/study-progress";
 
 // Color/urgency bucket for a 0-100 score: full credit, partial credit, or none.
 function scoreTone(score: number) {
@@ -132,6 +137,144 @@ function explanationText(content: Record<string, unknown>): string | null {
   return typeof text === "string" && text.trim() !== "" ? text : null;
 }
 
+// A focused topic is complete at this mastery; mirrors TOPIC_ADVANCE_CEILING in
+// app/domain/mastery.py (ADR-094).
+const TOPIC_MASTERED = 0.95;
+
+// Decode a Python `repr()` string literal ('...' or "...") back to its text.
+function decodePythonRepr(literal: string): string {
+  return literal.slice(1, -1).replace(/\\(x[0-9a-fA-F]{2}|.)/g, (_, code: string) => {
+    if (code.startsWith("x") && code.length === 3) {
+      return String.fromCharCode(Number.parseInt(code.slice(1), 16));
+    }
+    return { n: "\n", t: "\t", r: "\r", "\\": "\\", "'": "'", '"': '"' }[code] ?? `\\${code}`;
+  });
+}
+
+const PY_STRING = String.raw`('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")`;
+// The grader's stdout feedback (graders/python.py, app/question_types/_shared.py).
+const STDOUT_MISMATCH = new RegExp(
+  String.raw`^(?:Test (\d+): )?stdout mismatch; expected ${PY_STRING}, got ${PY_STRING}\.?$`,
+  "s",
+);
+
+type StdoutMismatch = { test: string | null; expected: string; actual: string };
+
+export function parseStdoutMismatch(detail: string): StdoutMismatch | null {
+  const match = STDOUT_MISMATCH.exec(detail.trim());
+  if (!match) return null;
+  return {
+    test: match[1] ?? null,
+    expected: decodePythonRepr(match[2]),
+    actual: decodePythonRepr(match[3]),
+  };
+}
+
+// Expected vs actual output side by side, with the student's differing lines marked.
+function OutputComparison({ mismatch }: { mismatch: StdoutMismatch }) {
+  const expectedLines = mismatch.expected.split("\n");
+  const actualLines = mismatch.actual.split("\n");
+  const pane =
+    "min-h-12 rounded-[0.9rem] border border-border/70 bg-muted/20 py-3 font-mono text-[13px] leading-6";
+  return (
+    <div className="space-y-2">
+      <div className="font-medium text-foreground text-sm">
+        {mismatch.test ? `Test ${mismatch.test}: output didn't match` : "Output didn't match"}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <div className="text-muted-foreground text-xs">Expected</div>
+          <pre className={pane}>
+            {expectedLines.map((line, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+              <div key={index} className="px-4">
+                {line || " "}
+              </div>
+            ))}
+          </pre>
+        </div>
+        <div className="space-y-1.5">
+          <div className="text-muted-foreground text-xs">Your output</div>
+          <pre className={pane}>
+            {actualLines.map((line, index) => (
+              <div
+                // biome-ignore lint/suspicious/noArrayIndexKey: lines are positional
+                key={index}
+                className={cn(
+                  "px-4",
+                  line !== expectedLines[index] && "bg-rose-100/80 text-rose-950",
+                )}
+              >
+                {line || " "}
+              </div>
+            ))}
+          </pre>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type TestCase = { stdin?: string | null; stdout?: string | null; assert?: string | null };
+
+// The stored tests are a JSON list of {stdin, stdout, assert}; anything else stays as source.
+function parseTestCases(tests: string): TestCase[] | null {
+  try {
+    const parsed: unknown = JSON.parse(tests);
+    if (
+      Array.isArray(parsed) &&
+      parsed.length > 0 &&
+      parsed.every((item) => item !== null && typeof item === "object")
+    ) {
+      return parsed as TestCase[];
+    }
+  } catch {
+    // Not JSON: a pytest-style test source.
+  }
+  return null;
+}
+
+function TestCases({ tests }: { tests: string }) {
+  const cases = parseTestCases(tests);
+  if (cases === null) {
+    return (
+      <pre className="overflow-x-auto rounded-[1rem] border border-border/70 bg-muted/20 p-4 font-mono text-[13px] text-foreground leading-6">
+        {tests}
+      </pre>
+    );
+  }
+  const block =
+    "overflow-x-auto whitespace-pre rounded-[0.75rem] border border-border/70 bg-muted/20 px-3 py-2 font-mono text-[13px] leading-6";
+  return (
+    <ol className="space-y-3">
+      {cases.map((testCase, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: cases are positional
+        <li key={index} className="space-y-2 rounded-[1rem] border border-border/70 p-4">
+          <div className="font-medium text-muted-foreground text-xs">Test {index + 1}</div>
+          {testCase.stdin ? (
+            <div className="space-y-1">
+              <div className="text-muted-foreground text-xs">Input</div>
+              <pre className={block}>{testCase.stdin}</pre>
+            </div>
+          ) : null}
+          {testCase.stdout != null ? (
+            <div className="space-y-1">
+              <div className="text-muted-foreground text-xs">Expected output</div>
+              <pre className={block}>{testCase.stdout.replace(/\n$/, "") || " "}</pre>
+            </div>
+          ) : null}
+          {testCase.assert ? (
+            <div className="space-y-1">
+              <div className="text-muted-foreground text-xs">Check</div>
+              <pre className={block}>{testCase.assert}</pre>
+            </div>
+          ) : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 // Reference solution + test source for the executable question types
 // (coding/debugging/code_completion), the one place this pair carries
 // information the type-specific reviews above don't already show.
@@ -141,18 +284,16 @@ function ReferenceSolutionBlock({ detail }: { detail: QuestionDetail }) {
       {detail.reference_solution ? (
         <div className="space-y-2">
           <div className="font-medium text-foreground text-sm">Reference solution</div>
-          <pre className="overflow-x-auto rounded-[1rem] border border-border/70 bg-slate-950 p-4 font-mono text-[13px] text-slate-50 leading-6">
-            {detail.reference_solution}
-          </pre>
+          <div className="overflow-hidden rounded-[1rem] border border-border/70 bg-slate-950">
+            <PythonCodeView code={detail.reference_solution} />
+          </div>
         </div>
       ) : null}
 
       {detail.tests ? (
         <div className="space-y-2">
           <div className="font-medium text-foreground text-sm">Tests</div>
-          <pre className="overflow-x-auto rounded-[1rem] border border-border/70 bg-muted/20 p-4 font-mono text-[13px] text-foreground leading-6">
-            {detail.tests}
-          </pre>
+          <TestCases tests={detail.tests} />
         </div>
       ) : null}
     </>
@@ -173,7 +314,12 @@ function AnswerReview({
 }) {
   const content = answerKeyContent(detail);
   const questionType = detail.question.question_type;
-  const typeUI = questionTypeUI(questionType);
+  const typeUI = questionUI({
+    blueprint_id: detail.question.blueprint_id,
+    response_type: detail.question.response_type,
+    question_type: questionType,
+    content,
+  });
   // For MCQ / true-false / output-prediction / parsons the stored "reference
   // solution" is just the correct option/answer/order restated -- already shown
   // above by the type-specific review, so showing it again would be redundant.
@@ -201,7 +347,10 @@ function PastQuestionSheet({
   onNext,
   hasPrev,
   hasNext,
+  showSubtopics = true,
 }: {
+  /** Off in a topic run (ADR-085): students see the topic, never the subtopic. */
+  showSubtopics?: boolean;
   attempt: AttemptOut | null;
   detail: QuestionDetail | null;
   isOpen: boolean;
@@ -268,12 +417,16 @@ function PastQuestionSheet({
               <div className="space-y-2">
                 <div className="font-medium text-foreground text-sm">
                   {detail.taxonomy.topic}
-                  {detail.taxonomy.subtopics.length > 0
+                  {showSubtopics && detail.taxonomy.subtopics.length > 0
                     ? ` - ${detail.taxonomy.subtopics.join(", ")}`
                     : ""}
                 </div>
                 <div className="wrap-anywhere rounded-[1rem] border border-border/70 bg-card/80 px-4 py-4 text-sm">
-                  <PromptText text={detail.question.prompt} />
+                  <QuestionBody
+                    prompt={detail.question.prompt}
+                    stimulus={asStimulus(answerKeyContent(detail).stimulus)}
+                    figure={detail.question.figure}
+                  />
                 </div>
               </div>
 
@@ -286,9 +439,7 @@ function PastQuestionSheet({
                   {feedbackText ? (
                     <div className="space-y-1.5">
                       <div className="font-medium text-foreground text-sm">Feedback</div>
-                      <pre className="overflow-x-auto whitespace-pre-wrap text-foreground text-sm leading-7">
-                        {feedbackText}
-                      </pre>
+                      <QuestionExplanation text={feedbackText} />
                     </div>
                   ) : null}
                   {/* Same review as the in-flow result card, and passing the
@@ -325,7 +476,7 @@ function AnswerForm({
 }) {
   const canSubmit = !submitting && answer.trim().length > 0;
   // A type with no built UI (or no type at all) gets the free-text code box.
-  const AnswerInput = questionTypeUI(question.question_type)?.AnswerInput ?? CodeAnswerInput;
+  const AnswerInput = questionUI(question)?.AnswerInput ?? CodeAnswerInput;
 
   return (
     <div className="space-y-5">
@@ -334,6 +485,7 @@ function AnswerForm({
         value={answer}
         onChange={onAnswerChange}
         onSubmit={onSubmit}
+        onRun={(code, stdin) => runAttemptCode(question.attempt_id, code, stdin)}
       />
 
       <div className="flex flex-col gap-3 rounded-[1.35rem] border border-border/70 bg-white/70 p-4 shadow-[0_18px_38px_-30px_rgb(19_26_28_/_0.26)] backdrop-blur-sm sm:flex-row sm:items-center sm:justify-between">
@@ -368,13 +520,17 @@ function ResultCard({
   submittedAnswer,
   onNext,
   advancing = false,
+  last = false,
 }: {
   result: AnsweredOut;
   detail: QuestionDetail | null;
   submittedAnswer: string;
   onNext: () => void;
   advancing?: boolean;
+  /** The run's final question: the button leads to the run summary instead. */
+  last?: boolean;
 }) {
+  const mismatch = result.detail ? parseStdoutMismatch(result.detail) : null;
   const tone = scoreTone(result.score);
   const Icon = resultIcon(result.score);
   const badgeVariant =
@@ -425,12 +581,14 @@ function ResultCard({
             className="rounded-full px-4 sm:self-end"
           >
             {advancing ? <Loader2 className="animate-spin" /> : <ArrowRight />}
-            {advancing ? "Preparing next question" : "Next question"}
+            {advancing ? "Preparing next question" : last ? "See your summary" : "Next question"}
           </Button>
         </div>
       </CardHeader>
       <CardContent className="space-y-5 px-5 pb-5 sm:px-6">
-        {result.detail ? (
+        {mismatch ? (
+          <OutputComparison mismatch={mismatch} />
+        ) : result.detail ? (
           <div className="space-y-1.5">
             <div className="font-medium text-foreground text-sm">Feedback</div>
             <pre className="overflow-x-auto whitespace-pre-wrap text-foreground text-sm leading-7">
@@ -458,7 +616,7 @@ function ResultCard({
         <div className="space-y-3 border-border/60 border-t pt-4">
           <div className="flex items-center gap-2 font-medium text-foreground text-sm">
             <Lightbulb className="size-4 text-primary" />
-            What was correct
+            Correct answer
           </div>
           {detail ? (
             <AnswerReview detail={detail} submittedAnswer={submittedAnswer} />
@@ -656,6 +814,149 @@ function RunMastery({ progress }: { progress: StudentProgressOut }) {
   );
 }
 
+// The end of a focused run (ADR-085): how the run went, where the topic's mastery
+// stands against the bar that completes it, and what to do next. Ending at the
+// question limit is not the same as mastering the topic, so the two are kept apart.
+function RunSummary({
+  topicName,
+  attempts,
+  questionLimit,
+  onSelect,
+  onPracticeAgain,
+  practicing,
+  practiceError,
+  lobbyHref,
+}: {
+  topicName: string;
+  attempts: AttemptOut[];
+  questionLimit: number;
+  onSelect: (attempt: AttemptOut) => void;
+  onPracticeAgain: () => void;
+  practicing: boolean;
+  practiceError: unknown;
+  lobbyHref: Route;
+}) {
+  const scored = attempts.filter((attempt) => attempt.score !== null);
+  const correct = scored.filter((attempt) => (attempt.score ?? 0) >= 100).length;
+  const partly = scored.filter(
+    (attempt) => (attempt.score ?? 0) > 0 && (attempt.score ?? 0) < 100,
+  ).length;
+  const average =
+    scored.length === 0
+      ? null
+      : scored.reduce((sum, attempt) => sum + (attempt.score ?? 0), 0) / scored.length;
+  // This run's own start and end, not the topic's live state: a later run moves that.
+  const startMastery = scored[0]?.mastery_before ?? null;
+  const mastery = scored.at(-1)?.mastery_after ?? null;
+  const mastered = mastery !== null && mastery >= TOPIC_MASTERED;
+  const masteryPct = mastery === null ? null : masteryPercent(mastery);
+
+  const practiceButton = (
+    <Button
+      type="button"
+      variant={mastered ? "outline" : "default"}
+      onClick={onPracticeAgain}
+      disabled={practicing}
+      className="rounded-full px-5"
+    >
+      {practicing ? <Loader2 className="animate-spin" /> : <Target />}
+      Practice {topicName} again
+    </Button>
+  );
+  const nextButton = (
+    <Button asChild variant={mastered ? "default" : "outline"} className="rounded-full px-5">
+      <Link href={lobbyHref}>
+        <ArrowRight />
+        {mastered ? "Choose what to learn next" : "Choose another topic"}
+      </Link>
+    </Button>
+  );
+
+  return (
+    <section aria-label="Run summary">
+      <Card className="rounded-[1.5rem] border-border/70 bg-white/92 shadow-[0_18px_40px_-34px_rgb(19_26_28_/_0.24)]">
+        <CardHeader className="gap-2 px-6 pt-6 pb-2">
+          <div className="flex items-center gap-2 text-muted-foreground text-sm">
+            <CheckCircle2 className="size-4 text-primary" />
+            {scored.length} of {questionLimit} questions done
+          </div>
+          <CardTitle className="text-2xl">{topicName}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-6 px-6 pb-6">
+          <dl className="grid grid-cols-3 gap-4 border-border/60 border-b pb-5">
+            <div>
+              <dt className="text-muted-foreground text-xs">Correct</dt>
+              <dd className="font-heading font-semibold text-3xl tabular-nums tracking-[-0.03em]">
+                {correct}
+                <span className="ml-1 font-medium font-sans text-base text-muted-foreground">
+                  / {scored.length}
+                </span>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground text-xs">Partly correct</dt>
+              <dd className="font-heading font-semibold text-3xl tabular-nums tracking-[-0.03em]">
+                {partly}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-muted-foreground text-xs">Run average</dt>
+              <dd className="font-heading font-semibold text-3xl tabular-nums tracking-[-0.03em]">
+                {average === null ? "–" : average.toFixed(0)}
+                <span className="ml-1 font-medium font-sans text-base text-muted-foreground">
+                  /100
+                </span>
+              </dd>
+            </div>
+          </dl>
+
+          {masteryPct !== null ? (
+            <div className="space-y-2.5">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="font-medium text-foreground text-sm">Topic mastery</span>
+                <span className="text-sm tabular-nums">
+                  {startMastery !== null ? (
+                    <span className="text-muted-foreground">
+                      {masteryPercent(startMastery).toFixed(0)}% →{" "}
+                    </span>
+                  ) : null}
+                  <strong>{masteryPct.toFixed(0)}%</strong>
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · mastered at {TOPIC_MASTERED * 100}%
+                  </span>
+                </span>
+              </div>
+              <div className="relative">
+                <Progress value={masteryPct} aria-label="Topic mastery" className="h-2" />
+                <div
+                  aria-hidden
+                  className="absolute -top-1 h-4 w-px bg-foreground/50"
+                  style={{ left: `${TOPIC_MASTERED * 100}%` }}
+                />
+              </div>
+              <p className={cn("text-sm", mastered ? "text-emerald-700" : "text-muted-foreground")}>
+                {mastered ? "Topic mastered." : "Not mastered yet."}
+              </p>
+            </div>
+          ) : null}
+
+          <div className="space-y-2">
+            <div className="font-medium text-foreground text-sm">Questions</div>
+            <QuestionTrail attempts={attempts} onSelect={onSelect} />
+          </div>
+
+          {practiceError ? <QueryError error={practiceError} /> : null}
+          <div className="flex flex-wrap gap-3">
+            {mastered ? nextButton : practiceButton}
+            {mastered ? practiceButton : nextButton}
+          </div>
+        </CardContent>
+      </Card>
+    </section>
+  );
+}
+
 // The training loop itself: serve a question, take an answer, show the
 // result, repeat. `result !== null` is what gates the served-question query
 // off and the result card on -- there is deliberately no separate "phase"
@@ -669,6 +970,7 @@ export function StudentSessionScreen({ trainingSessionId }: { trainingSessionId:
   const endTrainingSession = useEndTrainingSession();
   const answerAttempt = useAnswerAttempt();
   const requestLiveQuestion = useRequestLiveQuestion();
+  const startTrainingSession = useStartTrainingSession();
 
   const [answer, setAnswer] = useState("");
   const [result, setResult] = useState<AnsweredOut | null>(null);
@@ -679,6 +981,8 @@ export function StudentSessionScreen({ trainingSessionId }: { trainingSessionId:
   // The attempt just answered: after "Next question" the query still holds it until /next
   // returns, and it must not be shown (or submitted) again meanwhile.
   const [answeredAttemptId, setAnsweredAttemptId] = useState<number | null>(null);
+  // The just-answered question's position, so its result knows it ended a capped run.
+  const [answeredOrdinal, setAnsweredOrdinal] = useState<number | null>(null);
   const [selectedPastAttempt, setSelectedPastAttempt] = useState<AttemptOut | null>(null);
   // "Next question" was clicked: the result stays on screen while /next is
   // asked (and polled, if the question is still being written), and is only
@@ -705,7 +1009,8 @@ export function StudentSessionScreen({ trainingSessionId }: { trainingSessionId:
     currentQuestion.error instanceof ApiError &&
     (currentQuestion.error.code === "no_question_available" ||
       currentQuestion.error.code === "question_generating" ||
-      currentQuestion.error.code === "curriculum_completed")
+      currentQuestion.error.code === "curriculum_completed" ||
+      currentQuestion.error.code === "focus_completed")
       ? currentQuestion.error
       : null;
   // Recent attempts scoped to this run, oldest first, capped to the last 10
@@ -774,6 +1079,7 @@ export function StudentSessionScreen({ trainingSessionId }: { trainingSessionId:
       });
       setResult(scored);
       setAnsweredAttemptId(scored.attempt_id);
+      setAnsweredOrdinal(openQuestion.ordinal);
       setLastAnswer(submitted);
       setAnswer("");
     } catch {
@@ -821,10 +1127,50 @@ export function StudentSessionScreen({ trainingSessionId }: { trainingSessionId:
   const rightColumn = hasTutorial ? "xl:col-start-2" : "xl:col-span-2";
   const splitQuestion = !hasTutorial;
 
+  // A focused run (Learn on one topic, ADR-085) returns to the classroom to pick the next one.
+  const focused = session.data?.focus_topic_id != null;
+  // A study participant's run returns to the study's practice picker, and to the study steps
+  // when an auto run ends, never to the join form or the professor console.
+  const studyCourseId = studyCourseForStudent(session.data?.student_id);
+  const lobbyHref = `/students/join?set=${session.data?.set_version_id ?? ""}${
+    studyCourseId !== null ? `&study=${studyCourseId}` : ""
+  }` as Route;
+  const doneHref = (
+    studyCourseId !== null ? `/students/study/${studyCourseId}` : "/courses"
+  ) as Route;
+  const focusDone =
+    focused && (session.data?.ended_at != null || unavailable?.code === "focus_completed");
+  const questionLimit = session.data?.question_limit ?? null;
+  // The result on screen answered the run's last question: it leads to the summary.
+  const lastResult =
+    result !== null &&
+    (focusDone || (questionLimit !== null && (answeredOrdinal ?? 0) >= questionLimit));
+
+  const practiceAgain = async () => {
+    if (!session.data || session.data.focus_topic_id == null) return;
+    try {
+      const fresh = await startTrainingSession.mutateAsync({
+        student_id: session.data.student_id,
+        set_version_id: session.data.set_version_id ?? 0,
+        focus_topic_id: session.data.focus_topic_id,
+      });
+      router.push(`/students/join/session/${fresh.id}` as Route);
+    } catch {
+      // Mutation state renders the backend error.
+    }
+  };
+
+  // The server ended a focused run when it reached its limit; pick that up so polling stops.
+  const focusCompleted = unavailable?.code === "focus_completed";
+  const refetchSession = session.refetch;
+  useEffect(() => {
+    if (focusCompleted) void refetchSession();
+  }, [focusCompleted, refetchSession]);
+
   const endRun = async () => {
     try {
       await endTrainingSession.mutateAsync(trainingSessionId);
-      router.push("/courses" as Route);
+      router.push(focused ? lobbyHref : doneHref);
     } catch {
       // Mutation state renders the backend error.
     }
@@ -846,6 +1192,7 @@ export function StudentSessionScreen({ trainingSessionId }: { trainingSessionId:
         // readers follow what is on screen.
         <div className="grid w-full gap-5 pb-8 xl:grid-cols-[minmax(0,1fr)_minmax(26rem,32rem)] xl:grid-rows-[auto_auto_1fr] xl:items-start">
           <PastQuestionSheet
+            showSubtopics={!focused}
             attempt={selectedPastAttempt}
             detail={selectedPastQuestion.data ?? null}
             isOpen={selectedPastAttempt !== null}
@@ -870,6 +1217,16 @@ export function StudentSessionScreen({ trainingSessionId }: { trainingSessionId:
                     <Badge variant="outline" className="rounded-full bg-background px-2.5 py-0.5">
                       Run #{session.data.id}
                     </Badge>
+                    {session.data.focus_topic_name ? (
+                      <Badge className="gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-primary hover:bg-primary/10">
+                        <Target className="size-3.5" />
+                        Learning: {session.data.focus_topic_name}
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="rounded-full bg-background px-2.5 py-0.5">
+                        Auto mode
+                      </Badge>
+                    )}
                     {currentStreak >= 2 ? (
                       <Badge className="gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-900 hover:bg-amber-100">
                         <Flame className="size-3.5" />
@@ -910,23 +1267,47 @@ export function StudentSessionScreen({ trainingSessionId }: { trainingSessionId:
                       <div className="font-medium text-foreground text-sm">
                         {session.data.set_label ?? `Set #${session.data.set_version_id ?? "?"}`}
                       </div>
-                      <div className="flex flex-wrap items-center gap-4 text-muted-foreground text-xs">
-                        <span>{session.data.served_count} served total</span>
-                        <span>{session.data.answered_count} solved</span>
-                      </div>
+                      {session.data.question_limit ? (
+                        <div className="space-y-1.5">
+                          <div className="flex justify-between text-muted-foreground text-xs">
+                            <span>
+                              Question{" "}
+                              {Math.min(
+                                session.data.answered_count + 1,
+                                session.data.question_limit,
+                              )}{" "}
+                              of {session.data.question_limit}
+                            </span>
+                            <span>{session.data.answered_count} solved</span>
+                          </div>
+                          <Progress
+                            value={
+                              (session.data.answered_count / session.data.question_limit) * 100
+                            }
+                            className="h-1.5"
+                          />
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-4 text-muted-foreground text-xs">
+                          <span>{session.data.served_count} served total</span>
+                          <span>{session.data.answered_count} solved</span>
+                        </div>
+                      )}
                       <QuestionTrail attempts={sessionAttempts} onSelect={setSelectedPastAttempt} />
                     </div>
                   </div>
                 </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => void endRun()}
-                  disabled={endTrainingSession.isPending || session.data.ended_at !== null}
-                  className="rounded-full bg-white px-4 lg:self-start"
-                >
-                  End session
-                </Button>
+                {session.data.ended_at === null ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void endRun()}
+                    disabled={endTrainingSession.isPending}
+                    className="rounded-full bg-white px-4 lg:self-start"
+                  >
+                    End session
+                  </Button>
+                ) : null}
               </div>
               {progress.data ? <RunMastery progress={progress.data} /> : null}
             </section>
@@ -943,13 +1324,31 @@ export function StudentSessionScreen({ trainingSessionId }: { trainingSessionId:
             ) : null}
             {endTrainingSession.isError ? <QueryError error={endTrainingSession.error} /> : null}
 
-            {session.data.ended_at ? (
+            {focusDone && result === null ? (
+              <RunSummary
+                topicName={session.data.focus_topic_name ?? "This topic"}
+                attempts={sessionAttempts}
+                questionLimit={questionLimit ?? sessionAttempts.length}
+                onSelect={setSelectedPastAttempt}
+                onPracticeAgain={() => void practiceAgain()}
+                practicing={startTrainingSession.isPending}
+                practiceError={startTrainingSession.isError ? startTrainingSession.error : null}
+                lobbyHref={lobbyHref}
+              />
+            ) : null}
+
+            {session.data.ended_at && !focused ? (
               <Alert className="border-emerald-500/25 bg-white/80 shadow-[0_20px_44px_-34px_rgb(19_26_28_/_0.32)]">
                 <CheckCircle2 />
                 <AlertTitle>Session closed</AlertTitle>
                 <AlertDescription>
                   This run ended on {learnerDate(session.data.ended_at)}.{" "}
-                  <Link href="/courses">Return to the students page</Link>.
+                  {studyCourseId !== null ? (
+                    <Link href={doneHref}>Return to the study steps</Link>
+                  ) : (
+                    <Link href="/courses">Return to the students page</Link>
+                  )}
+                  .
                 </AlertDescription>
               </Alert>
             ) : null}
@@ -959,18 +1358,19 @@ export function StudentSessionScreen({ trainingSessionId }: { trainingSessionId:
                 result={result}
                 detail={answeredQuestion.data ?? null}
                 submittedAnswer={lastAnswer}
-                onNext={advance}
+                onNext={lastResult ? () => setResult(null) : advance}
                 advancing={advancing}
+                last={lastResult}
               />
             ) : null}
             {answerAttempt.isError ? <QueryError error={answerAttempt.error} /> : null}
 
-            {unavailable && !nextGenerating ? (
+            {unavailable && !nextGenerating && !focusDone ? (
               <Alert>
                 <AlertCircle />
                 <AlertTitle>
                   {unavailable.code === "curriculum_completed"
-                    ? "Curriculum completed"
+                    ? "Syllabus completed"
                     : "Waiting for more questions"}
                 </AlertTitle>
                 <AlertDescription>
@@ -1023,9 +1423,10 @@ export function StudentSessionScreen({ trainingSessionId }: { trainingSessionId:
                     <Badge variant="outline" className="rounded-full bg-background/80 px-3 py-1">
                       {openQuestion.served_difficulty}
                     </Badge>
-                    {openQuestion.question_type ? (
+                    {openQuestion.question_type || openQuestion.response_type ? (
                       <Badge variant="outline" className="rounded-full bg-background/80 px-3 py-1">
-                        {questionTypeLabel(openQuestion.question_type)}
+                        {questionUI(openQuestion)?.label ??
+                          questionTypeLabel(openQuestion.question_type)}
                       </Badge>
                     ) : null}
                     {openQuestion.resumed ? (
@@ -1036,19 +1437,11 @@ export function StudentSessionScreen({ trainingSessionId }: { trainingSessionId:
                         Resumed
                       </Badge>
                     ) : null}
-                    {openQuestion.live ? (
-                      <Badge
-                        variant="outline"
-                        className="rounded-full bg-sky-50 px-3 py-1 text-sky-900"
-                      >
-                        <Sparkles className="size-3.5" />
-                        Made for you
-                      </Badge>
-                    ) : null}
                   </div>
-                  {openQuestion.subtopic_name ? (
+                  {/* A topic run (ADR-085) names its topic; the subtopic stays the engine's choice. */}
+                  {session.data.focus_topic_name || openQuestion.subtopic_name ? (
                     <div className="wrap-anywhere font-medium text-muted-foreground text-sm">
-                      {openQuestion.subtopic_name}
+                      {session.data.focus_topic_name ?? openQuestion.subtopic_name}
                     </div>
                   ) : null}
                 </CardHeader>
@@ -1067,29 +1460,15 @@ export function StudentSessionScreen({ trainingSessionId }: { trainingSessionId:
                         </div>
                         <ArrowUpRight className="size-4 text-muted-foreground" />
                       </div>
-                      <PromptText
-                        text={openQuestion.prompt}
-                        className="wrap-anywhere text-[0.98rem] leading-8"
+                      <QuestionBody
+                        prompt={openQuestion.prompt}
+                        stimulus={promptStimulus(openQuestion)}
+                        figure={openQuestion.figure}
+                        promptClassName="wrap-anywhere text-[0.98rem] leading-8"
                       />
                     </div>
 
-                    {openQuestion.code ? (
-                      <div className="overflow-hidden rounded-[1.5rem] border border-slate-900/85 bg-slate-950 shadow-[0_28px_60px_-36px_rgb(2_6_23_/_0.9)]">
-                        <div className="flex items-center justify-between border-slate-800 border-b px-4 py-3">
-                          <div className="font-medium text-[11px] text-slate-400 uppercase tracking-[0.18em]">
-                            Reference code
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="size-2 rounded-full bg-rose-400" />
-                            <span className="size-2 rounded-full bg-amber-300" />
-                            <span className="size-2 rounded-full bg-emerald-400" />
-                          </div>
-                        </div>
-                        <pre className="overflow-x-auto p-4 font-mono text-slate-50 text-sm leading-7">
-                          {openQuestion.code}
-                        </pre>
-                      </div>
-                    ) : null}
+                    {openQuestion.code ? <QuestionCode code={openQuestion.code} /> : null}
                   </div>
 
                   <div className="min-w-0">

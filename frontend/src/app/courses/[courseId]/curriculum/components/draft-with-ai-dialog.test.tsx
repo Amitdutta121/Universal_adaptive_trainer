@@ -28,7 +28,7 @@ describe("DraftWithAiDialog counts", () => {
     await user.clear(subtopics);
     await user.type(subtopics, "12");
     await user.type(screen.getByLabelText(/Topics/), "4");
-    await user.click(screen.getByRole("button", { name: /Draft curriculum/ }));
+    await user.click(screen.getByRole("button", { name: /Draft syllabus/ }));
     expect(draft).toHaveBeenCalledWith(
       expect.objectContaining({ subtopic_count: 12, topic_count: 4 }),
     );
@@ -47,7 +47,7 @@ describe("DraftWithAiDialog counts", () => {
     const user = userEvent.setup();
     open();
     const subtopics = screen.getByLabelText("Subtopics in total");
-    const submit = screen.getByRole("button", { name: /Draft curriculum/ });
+    const submit = screen.getByRole("button", { name: /Draft syllabus/ });
 
     await user.clear(subtopics);
     await user.type(screen.getByLabelText(/Topics/), "5");

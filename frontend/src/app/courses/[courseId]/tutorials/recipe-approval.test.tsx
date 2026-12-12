@@ -18,7 +18,6 @@ const recipe = {
   summary: "Walks a snippet line by line.",
   renderer: "html",
   prompt: "Write a stepper.",
-  fits: ["code_behavior"],
   guidance_levels: ["worked", "faded"],
 };
 const block = (id: number, subtopic_id: number, guidance_level: string, text: string) => ({

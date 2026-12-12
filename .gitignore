@@ -51,3 +51,15 @@ desktop.ini
 raganything_eval/rag_storage/
 raganything_eval/*.log
 spikes/
+
+# graphify knowledge graph output
+graphify-out/
+
+# Study / IRB material and personal recordings: kept locally, never committed
+/docs/irb/
+/docs/IRB_STUDY_BRIEF.md
+/docs/study-data.md
+/docs/research/
+/research_notes/
+/reports/
+/videos/

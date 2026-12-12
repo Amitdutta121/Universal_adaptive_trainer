@@ -36,12 +36,15 @@ APPROVAL_REQUIRED = frozenset(
     {
         "import_material",
         "approve_curriculum",
+        # approve_course_design: the design card's Approve is the gate (ADR-081).
         "edit_curriculum",
         "save_style",
         "publish_set",
         "run_generation",
         "save_recipe",
         "decide_recipe",
+        # create_quiz / add_quiz_questions save drafts students never see; publishing is gated.
+        "publish_quiz",
     }
 )
 

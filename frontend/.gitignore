@@ -47,3 +47,4 @@ next-env.d.ts
 # committed, so `pnpm build` works without a Python environment; regenerate both
 # with `pnpm run api:types` whenever a backend schema changes.
 /openapi.json
+/.next-prod/

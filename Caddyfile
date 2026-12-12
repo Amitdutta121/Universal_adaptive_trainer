@@ -1,0 +1,7 @@
+# HTTPS with a certificate provided by the institution (see docker-compose.tls.yml).
+# Caddy redirects http:// to https:// on its own. It reads the cert files only at start or
+# reload, so a daily `caddy reload --force` picks up renewals (docs/DEPLOYMENT.md).
+{$DOMAIN} {
+	tls /etc/tls/fullchain.pem /etc/tls/privkey.pem
+	reverse_proxy frontend:3000
+}
