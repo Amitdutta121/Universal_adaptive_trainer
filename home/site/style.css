@@ -4,10 +4,7 @@
   --line: #d9dde3;
   --navy: #003366;
   --bg: #ffffff;
-  color-scheme: light dark;
-}
-@media (prefers-color-scheme: dark) {
-  :root { --ink: #e8eaed; --muted: #a4abb6; --line: #323842; --navy: #8fb4e6; --bg: #14171c; }
+  color-scheme: light;
 }
 * { box-sizing: border-box; }
 body {
