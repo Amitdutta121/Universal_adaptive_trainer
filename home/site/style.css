@@ -1,0 +1,40 @@
+:root {
+  --ink: #1b1f24;
+  --muted: #5a6270;
+  --line: #d9dde3;
+  --navy: #003366;
+  --bg: #ffffff;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ink: #e8eaed; --muted: #a4abb6; --line: #323842; --navy: #8fb4e6; --bg: #14171c; }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+.wrap { max-width: 860px; margin: 0 auto; padding: 0 16px; }
+a { color: var(--navy); }
+
+.site-header { border-bottom: 1px solid var(--line); }
+.site-header .wrap { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding-block: 14px; }
+.site-name { font-weight: 700; font-size: 18px; text-decoration: none; }
+.site-org { color: var(--muted); font-size: 14px; }
+
+.intro { padding: 48px 0 32px; }
+h1 { font-size: 30px; line-height: 1.2; margin: 0 0 10px; }
+.intro p { color: var(--muted); margin: 0; max-width: 60ch; }
+
+h2 { font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 12px; }
+.tools { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.tool { border: 1px solid var(--line); border-radius: 8px; padding: 18px 20px; }
+.tool h3 { margin: 0 0 6px; font-size: 18px; }
+.tool h3 a { text-decoration: none; }
+.tool p { margin: 0; color: var(--muted); }
+.tool .tool-links { margin-top: 14px; display: flex; gap: 16px; font-weight: 600; }
+
+.site-footer { border-top: 1px solid var(--line); margin-top: 64px; }
+.site-footer .wrap { padding-block: 20px; font-size: 14px; }

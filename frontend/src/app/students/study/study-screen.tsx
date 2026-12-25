@@ -9,6 +9,9 @@
  * The participant logs in first (ADR-090): a study account with a username, email and password, and a practice arm drawn at signup. Step completion lives on that account, so it
  * follows the participant to any browser; quiz steps are recorded there once the quiz finishes.
  *
+ * In header-auth mode (Keycloak gateway) there is no study account: the gateway user joins with one
+ * button, and logging out goes to the gateway's logout URL.
+ *
  * Qualtrics hands control back by redirecting to this page with `?completed=consent`,
  * `?completed=demographics` or `?completed=survey` (set as the survey's end-of-survey redirect); the participant can also
  * confirm by hand.
@@ -23,18 +26,28 @@ import { EmptyState, QueryError, TableSkeleton } from "@/components/query-state"
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { useIsHeaderMode, useReloadOn401 } from "@/lib/api/auth";
 import { useStudentQuiz } from "@/lib/api/quizzes";
 import {
   type StudyParticipant,
   type StudyStep,
+  useStudyJoin,
   useStudyLogout,
   useStudyParticipant,
   useStudyStep,
 } from "@/lib/api/study";
+import { BASE_PATH } from "@/lib/env";
 import { cn } from "@/lib/utils";
 import { useQuizLevel, useQuizProgress } from "../quiz/quiz-progress";
+import { GatewayLogoutButton } from "../student-gate";
 import { StudyAuth, StudyResetPassword } from "./study-auth";
-import { qualtricsHref, type StudyConfig, studyFor, studyQuizIds } from "./study-config";
+import {
+  qualtricsHref,
+  STUDY_OUTLINE,
+  type StudyConfig,
+  studyFor,
+  studyQuizIds,
+} from "./study-config";
 import { claimStudyBrowser, clearStudyBrowser } from "./study-progress";
 
 const CARD = "rounded-xl border-border/80 bg-white shadow-sm";
@@ -166,17 +179,28 @@ function StepRow({
   );
 }
 
-/** What a participant will do, shown before they sign up; titles match the step list. */
-const OUTLINE: { title: string; description?: string }[] = [
-  { title: "Consent", description: "Read about the study and agree to take part." },
-  { title: "Demographic survey" },
-  { title: "Pre-test" },
-  { title: "Practice", description: "Practise Python on each topic." },
-  { title: "Post-test" },
-  { title: "Learning survey" },
-];
+/** Header mode's stand-in for the account forms: the gateway user joins the study directly. */
+function StudyJoin({ courseId }: { courseId: number }) {
+  const join = useStudyJoin();
+  useReloadOn401(join.error);
+  return (
+    <Card className={CARD}>
+      <CardContent className="space-y-4 py-2">
+        <Button
+          className="h-10 w-full rounded-full"
+          disabled={join.isPending}
+          onClick={() => join.mutate(courseId)}
+        >
+          Join the study
+          <ArrowRight />
+        </Button>
+        {join.isError ? <QueryError error={join.error} /> : null}
+      </CardContent>
+    </Card>
+  );
+}
 
-function StudyWelcome({ courseId }: { courseId: number }) {
+function StudyWelcome({ courseId, headerMode }: { courseId: number; headerMode: boolean }) {
   return (
     // `px-[1.1rem]` is the shell header's own inset, so the columns line up with the brand mark.
     <div className="grid w-full gap-x-12 gap-y-8 px-[1.1rem] lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start">
@@ -191,7 +215,11 @@ function StudyWelcome({ courseId }: { courseId: number }) {
       </header>
 
       <div className="space-y-3 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <StudyAuth courseId={courseId} cardClassName={CARD} />
+        {headerMode ? (
+          <StudyJoin courseId={courseId} />
+        ) : (
+          <StudyAuth courseId={courseId} cardClassName={CARD} />
+        )}
         <p className="px-1 text-muted-foreground text-xs">
           Your progress is saved, so you can stop and come back on any device.
         </p>
@@ -202,7 +230,7 @@ function StudyWelcome({ courseId }: { courseId: number }) {
           What you will do
         </h2>
         <ol className="divide-y divide-border/60 border-border/60 border-y">
-          {OUTLINE.map((step, index) => (
+          {STUDY_OUTLINE.map((step, index) => (
             <li key={step.title} className="flex items-baseline gap-4 py-2.5 text-sm">
               <span className="w-4 shrink-0 text-muted-foreground tabular-nums">{index + 1}</span>
               <span className="min-w-0">
@@ -241,6 +269,7 @@ export function StudyResetScreen({ courseId, token }: { courseId: number; token:
 export function StudyScreen({ courseId, completed }: { courseId: number; completed?: string }) {
   const study = studyFor(courseId);
   const me = useStudyParticipant(study ? courseId : null);
+  const headerMode = useIsHeaderMode();
   const participant = me.data ?? null;
 
   // A different participant than last time on this browser starts with no quiz answers. The
@@ -261,10 +290,10 @@ export function StudyScreen({ courseId, completed }: { courseId: number; complet
       />
     );
   }
-  if (me.isPending) return <TableSkeleton rows={5} />;
+  if (me.isPending || headerMode === undefined) return <TableSkeleton rows={5} />;
   if (me.isError) return <QueryError error={me.error} />;
 
-  if (!participant) return <StudyWelcome courseId={courseId} />;
+  if (!participant) return <StudyWelcome courseId={courseId} headerMode={headerMode} />;
   if (claimed !== participant.code) return <TableSkeleton rows={5} />;
 
   return (
@@ -274,6 +303,7 @@ export function StudyScreen({ courseId, completed }: { courseId: number; complet
       study={study}
       participant={participant}
       completed={completed}
+      headerMode={headerMode}
     />
   );
 }
@@ -283,11 +313,13 @@ function ParticipantSteps({
   study,
   participant,
   completed,
+  headerMode,
 }: {
   courseId: number;
   study: StudyConfig;
   participant: StudyParticipant;
   completed?: string;
+  headerMode: boolean;
 }) {
   const router = useRouter();
   const markStep = useStudyStep(courseId);
@@ -329,7 +361,7 @@ function ParticipantSteps({
   const participantId = participant.code;
   const done = participant.steps;
   // Qualtrics returns the participant here (`ret`); this screen only renders in the browser.
-  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const origin = typeof window === "undefined" ? "" : window.location.origin + BASE_PATH;
   const steps: Step[] = [
     {
       id: "consent",
@@ -429,20 +461,24 @@ function ParticipantSteps({
             Your study steps
           </h1>
           <p className="text-muted-foreground leading-6">
-            {participant.username} · Participant ID{" "}
+            {participant.display_name || participant.username} · Participant ID{" "}
             <span className="font-medium font-mono text-foreground">{participantId}</span>
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          className="rounded-full px-4"
-          onClick={signOut}
-          disabled={logout.isPending}
-        >
-          <LogOut />
-          Log out
-        </Button>
+        {headerMode ? (
+          <GatewayLogoutButton />
+        ) : (
+          <Button
+            variant="outline"
+            size="sm"
+            className="rounded-full px-4"
+            onClick={signOut}
+            disabled={logout.isPending}
+          >
+            <LogOut />
+            Log out
+          </Button>
+        )}
       </div>
 
       <Card className={CARD}>

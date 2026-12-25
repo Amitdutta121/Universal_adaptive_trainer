@@ -3,6 +3,9 @@
 Public routes under ``/api/study/{course_id}``. Everything after signup or login is keyed by the
 ``atstudy`` cookie, never by an id in the request, so a participant can only read and change
 their own record. Professor logins (``atsession``) play no part here.
+
+In header mode (ADR-105) the participant is keyed by the gateway's ``X-Auth-User-Id`` instead:
+``/join`` replaces signup, the password routes are 404, and no cookie is read.
 """
 
 from __future__ import annotations
@@ -10,9 +13,15 @@ from __future__ import annotations
 import re
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Response, status
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
+from pydantic import BaseModel, EmailStr, Field, StringConstraints, field_validator
 
+from app.auth.headers import (
+    GatewayIdentity,
+    gateway_identity,
+    require_header_mode,
+    require_password_mode,
+)
 from app.config import get_settings
 from app.persistence.models import StudyParticipantRow
 from app.study import accounts, data
@@ -24,6 +33,13 @@ USERNAME = re.compile(r"^[a-zA-Z0-9_.-]{3,32}$")
 MIN_PASSWORD_LENGTH = 8
 
 router = APIRouter(prefix="/study/{course_id}", tags=["study"])
+#: ``GET /api/study/mine``: header mode only (ADR-105).
+mine_router = APIRouter(prefix="/study", tags=["study"])
+
+#: The routes that exist only with the app's own study logins; 404 in header mode.
+PASSWORD_ONLY = [Depends(require_password_mode)]
+#: The routes that exist only behind the gateway; 404 in password mode.
+HEADER_ONLY = [Depends(require_header_mode)]
 
 StudyCookie = Annotated[str | None, Cookie(alias=COOKIE_NAME)]
 
@@ -72,6 +88,21 @@ class StudyParticipantOut(BaseModel):
     email: str
     arm: StudyArm
     steps: dict[StudyStep, bool]
+    display_name: str | None = None
+
+
+class StudyMembershipOut(BaseModel):
+    course_id: int
+    participant: StudyParticipantOut
+
+
+class StudyProfileRequest(BaseModel):
+    display_name: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=accounts.DISPLAY_NAME_MAX
+        ),
+    ]
 
 
 def _out(row: StudyParticipantRow) -> StudyParticipantOut:
@@ -82,7 +113,25 @@ def _out(row: StudyParticipantRow) -> StudyParticipantOut:
         email=row.email,
         arm=row.arm,  # type: ignore[arg-type]
         steps={step: True for step in STUDY_STEPS if steps.get(step)},  # type: ignore[misc]
+        display_name=row.display_name,
     )
+
+
+def _identity(request: Request) -> GatewayIdentity:
+    """Header mode: the gateway user, or a 401 (the gateway re-authenticates on reload)."""
+    identity = gateway_identity(request)
+    if identity is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+    return identity
+
+
+def _participant(
+    session: DbSession, request: Request, course_id: int, atstudy: str | None
+) -> StudyParticipantRow:
+    """The participant this request acts as: by gateway id in header mode, else by cookie."""
+    if get_settings().auth_mode == "header":
+        return accounts.gateway_participant(session, course_id, _identity(request).external_id)
+    return accounts.logged_in(session, course_id, atstudy)
 
 
 def _set_cookie(response: Response, token: str) -> None:
@@ -98,7 +147,12 @@ def _set_cookie(response: Response, token: str) -> None:
     )
 
 
-@router.post("/signup", response_model=StudyParticipantOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/signup",
+    response_model=StudyParticipantOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=PASSWORD_ONLY,
+)
 def signup(
     session: DbSession, course_id: int, body: StudySignupRequest, response: Response
 ) -> StudyParticipantOut:
@@ -116,7 +170,7 @@ def signup(
     return _out(row)
 
 
-@router.post("/login", response_model=StudyParticipantOut)
+@router.post("/login", response_model=StudyParticipantOut, dependencies=PASSWORD_ONLY)
 def login(
     session: DbSession, course_id: int, body: StudyLoginRequest, response: Response
 ) -> StudyParticipantOut:
@@ -127,7 +181,7 @@ def login(
     return _out(row)
 
 
-@router.post("/password/forgot", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/password/forgot", status_code=status.HTTP_202_ACCEPTED, dependencies=PASSWORD_ONLY)
 def forgot_password(
     session: DbSession, course_id: int, body: StudyForgotPasswordRequest
 ) -> Response:
@@ -137,7 +191,7 @@ def forgot_password(
     return Response(status_code=status.HTTP_202_ACCEPTED)
 
 
-@router.post("/password/reset", response_model=StudyParticipantOut)
+@router.post("/password/reset", response_model=StudyParticipantOut, dependencies=PASSWORD_ONLY)
 def reset_password(
     session: DbSession, course_id: int, body: StudyResetPasswordRequest, response: Response
 ) -> StudyParticipantOut:
@@ -149,7 +203,7 @@ def reset_password(
     return _out(row)
 
 
-@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/logout", status_code=status.HTTP_204_NO_CONTENT, dependencies=PASSWORD_ONLY)
 def logout(session: DbSession, course_id: int, atstudy: StudyCookie = None) -> Response:
     accounts.close_session(session, atstudy)
     session.commit()
@@ -159,9 +213,48 @@ def logout(session: DbSession, course_id: int, atstudy: StudyCookie = None) -> R
 
 
 @router.get("/me", response_model=StudyParticipantOut)
-def me(session: DbSession, course_id: int, atstudy: StudyCookie = None) -> StudyParticipantOut:
+def me(
+    session: DbSession, request: Request, course_id: int, atstudy: StudyCookie = None
+) -> StudyParticipantOut:
     """The logged-in participant; 401 ``study_login_required`` otherwise."""
-    return _out(accounts.logged_in(session, course_id, atstudy))
+    return _out(_participant(session, request, course_id, atstudy))
+
+
+@router.post(
+    "/join",
+    response_model=StudyParticipantOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=HEADER_ONLY,
+)
+def join(
+    session: DbSession, request: Request, course_id: int, response: Response
+) -> StudyParticipantOut:
+    """Header mode: join this course's study (201), or the existing participant (200)."""
+    row, created = accounts.join(session, course_id, _identity(request))
+    session.commit()
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return _out(row)
+
+
+@router.put("/profile", response_model=StudyParticipantOut, dependencies=HEADER_ONLY)
+def update_profile(
+    session: DbSession, request: Request, course_id: int, body: StudyProfileRequest
+) -> StudyParticipantOut:
+    """Header mode: change the name the participant is shown by."""
+    row = accounts.gateway_participant(session, course_id, _identity(request).external_id)
+    row.display_name = body.display_name
+    session.commit()
+    return _out(row)
+
+
+@mine_router.get("/mine", response_model=list[StudyMembershipOut], dependencies=HEADER_ONLY)
+def mine(session: DbSession, request: Request) -> list[StudyMembershipOut]:
+    """Header mode: every study this gateway user has joined (empty when none)."""
+    return [
+        StudyMembershipOut(course_id=row.course_id, participant=_out(row))
+        for row in accounts.gateway_participations(session, _identity(request).external_id)
+    ]
 
 
 @router.put("/steps/{step}", response_model=StudyParticipantOut)
@@ -170,18 +263,21 @@ def set_step(
     course_id: int,
     step: StudyStep,
     body: StudyStepRequest,
+    request: Request,
     atstudy: StudyCookie = None,
 ) -> StudyParticipantOut:
-    row = accounts.logged_in(session, course_id, atstudy)
+    row = _participant(session, request, course_id, atstudy)
     accounts.mark_step(row, step, body.done)
     session.commit()
     return _out(row)
 
 
 @router.post("/learner", response_model=StudyLearnerOut)
-def learner(session: DbSession, course_id: int, atstudy: StudyCookie = None) -> StudyLearnerOut:
+def learner(
+    session: DbSession, request: Request, course_id: int, atstudy: StudyCookie = None
+) -> StudyLearnerOut:
     """The classroom learner the adaptive arm trains as, enrolled on first call."""
-    row = accounts.logged_in(session, course_id, atstudy)
+    row = _participant(session, request, course_id, atstudy)
     student = accounts.classroom_learner(session, row)
     session.commit()
     return StudyLearnerOut(student_id=student.id, resume_token=student.resume_token)

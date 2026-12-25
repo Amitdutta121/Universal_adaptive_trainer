@@ -27,6 +27,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useAssessmentCatalog, useCreateCourse } from "@/lib/api/queries";
 import { coursePath } from "@/lib/course";
+import { BASE_PATH } from "@/lib/env";
 import { cn } from "@/lib/utils";
 import { BlueprintGroups, offerableBlueprintIds } from "./question-type-picker";
 
@@ -62,7 +63,7 @@ export function NewCourseDialog({ onOpenChange }: { onOpenChange: (open: boolean
         ...(chosen !== null ? { allowed_blueprints: offerable.filter((id) => chosen.has(id)) } : {}),
       });
       // A full load into the new course: query keys do not name a course (see courses-screen).
-      window.location.assign(coursePath(course.id, "/assistant"));
+      window.location.assign(BASE_PATH + coursePath(course.id, "/assistant"));
     } catch {
       // Rendered below with the backend's own wording.
     }

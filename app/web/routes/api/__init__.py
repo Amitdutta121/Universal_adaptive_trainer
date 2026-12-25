@@ -78,6 +78,8 @@ for professor_router in _professor_only:
 router.include_router(students.router)
 # The learning study's participant accounts: their own cookie login, never a professor's.
 router.include_router(study.router)
+# Header mode's (ADR-105) list of the gateway user's studies.
+router.include_router(study.mine_router)
 # The anonymous student quiz link: published quizzes only, no answer key before answering.
 router.include_router(quizzes.student_router)
 # Public like the student flow: a student's ``<img>`` cannot send the learner token, and the

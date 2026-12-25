@@ -3732,3 +3732,37 @@ answering a whole pre-test, practice set and post-test.
 **Consequences.** No backend change and no new route. A skipped quiz step has no answers recorded,
 so a skipped test participant's rows in the research export are incomplete; delete test accounts
 before a real run.
+
+## ADR-105 — Header authentication behind the UNR Keycloak gateway
+
+**Status:** accepted. In `AUTH_MODE=header` it supersedes ADR-061's public registration, cookie
+logins and email verification, ADR-090's participant signup, login and `atstudy` cookie, and
+ADR-041's "students never log in" (a student now has a gateway identity, though still no
+`UserRow`). `AUTH_MODE=password` (the default, local development) keeps all three unchanged.
+
+**Context.** Production sits behind UNR's SSO gateway (Keycloak via mod_auth_openidc),
+which authenticates every request and forwards `X-Auth-User-Id` (the Keycloak
+UUID), `X-Auth-Email` (`NetID@unr.edu`), `X-Auth-Name` and `X-Auth-Groups`. A second set of
+app passwords would duplicate that login and its account lifecycle.
+
+**Decision.** In header mode identity comes only from those headers, per request; the app keeps
+no session and reads no cookie. A missing or invalid UUID or email is 401. `X-Auth-Name` is UTF-8
+that Starlette decodes as Latin-1, so it is re-decoded (raw value on failure); `X-Auth-Groups` is
+ignored. Roles are decided in the app: a professor is a `UserRow` granted by
+`python -m app.auth.grant_professor` (by email, linked to the Keycloak id on the first login with
+that email, once; or by attaching an id to an existing account). Headers never create or promote
+a `UserRow`; anyone else is a student, and professor routes answer 403 `not_professor`. The one
+`current_active_user` dependency switches on the mode, so every professor route follows. A
+student is a per-course study participant keyed by `(course_id, external_id)` (migration 0047),
+created by `POST /api/study/{course_id}/join` with the same arm alternation and code as a signup
+(ADR-092) and an unusable random password; a password-mode participant with the same email is
+linked, not duplicated. The password routes (professor and study) are 404 in header mode;
+`GET /api/auth/mode` tells the frontend which mode it is in. Caddy strips `X-Auth-*` unless the
+TCP peer (`remote_ip`, not `client_ip`) is `GATEWAY_IP` (set in `.env`), the address the gateway
+connects from.
+
+**Consequences.** The trust boundary is Caddy's peer-IP check: if the gateway's egress address
+changes, header logins stop (headers stripped) rather than open up; the address still needs
+confirming with the gateway's admin (Zach). The backend port must not be reachable except
+through Caddy. Logout goes to `GATEWAY_LOGOUT_URL`, unset for now. TODO(real): gateway logout
+fails with Keycloak 400 "missing id_token_hint"; the logout buttons stay hidden until it works.

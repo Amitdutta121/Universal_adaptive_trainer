@@ -21,6 +21,7 @@ import { readApiError } from "@/lib/api/client";
 import { useSyncTaxonomyClassroom } from "@/lib/api/queries";
 import { coursePath } from "@/lib/course";
 import { type SetupStep, useCourseSetup } from "@/lib/course-setup";
+import { BASE_PATH } from "@/lib/env";
 import { cn } from "@/lib/utils";
 
 function StepIcon({ step }: { step: SetupStep }) {
@@ -48,7 +49,7 @@ export function SetupChecklist({ courseId }: { courseId: number }) {
 
   const link =
     origin && setup.curriculumVersionId !== null
-      ? `${origin}/students/join?taxonomy=${setup.curriculumVersionId}`
+      ? `${origin}${BASE_PATH}/students/join?taxonomy=${setup.curriculumVersionId}`
       : "";
 
   async function onCreateLink() {

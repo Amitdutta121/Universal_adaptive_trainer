@@ -4,10 +4,12 @@
  */
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { untypedApi } from "./auth";
 import { ApiError, api, unwrap } from "./client";
 import type { Schemas } from "./types";
 
-export type StudyParticipant = Schemas["StudyParticipantOut"];
+// hand-typed until pnpm run api:types is rerun: `display_name` (header mode) is not in schema.d.ts yet.
+export type StudyParticipant = Schemas["StudyParticipantOut"] & { display_name?: string | null };
 export type StudyStep =
   | "consent"
   | "demographics"
@@ -20,6 +22,7 @@ export type StudyLogin = Schemas["StudyLoginRequest"];
 
 export const studyKeys = {
   me: (courseId: number) => ["study", courseId, "me"] as const,
+  mine: ["study", "mine"] as const,
 };
 
 const path = (courseId: number) => ({ params: { path: { course_id: courseId } } });
@@ -48,7 +51,11 @@ function useParticipantMutation<TVars>(
   const client = useQueryClient();
   return useMutation({
     mutationFn: fn,
-    onSuccess: (participant) => client.setQueryData(studyKeys.me(courseId), participant),
+    onSuccess: (participant) => {
+      client.setQueryData(studyKeys.me(courseId), participant);
+      // The student home shows this participant's progress from the joined list.
+      return client.invalidateQueries({ queryKey: studyKeys.mine });
+    },
   });
 }
 
@@ -97,3 +104,48 @@ export const useStudyResetPassword = (courseId: number) =>
 /** The classroom learner the adaptive arm trains as; the backend enrols it on first call. */
 export const fetchStudyLearner = (courseId: number) =>
   unwrap(api.POST("/api/study/{course_id}/learner", path(courseId)));
+
+// -- Header mode (Keycloak gateway): no study accounts, the gateway identity joins directly. ------
+
+// hand-typed until pnpm run api:types is rerun
+export type StudyMembership = { course_id: number; participant: StudyParticipant };
+
+/** The studies the signed-in gateway user has joined. Header mode only. */
+export const useStudyMine = (enabled: boolean) =>
+  useQuery({
+    queryKey: studyKeys.mine,
+    enabled,
+    retry: false,
+    queryFn: () => unwrap(untypedApi.GET<StudyMembership[]>("/api/study/mine")),
+  });
+
+/** Joins a study as the gateway user (idempotent); the participant goes straight into the cache. */
+export function useStudyJoin() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (courseId: number) =>
+      unwrap(untypedApi.POST<StudyParticipant>("/api/study/{course_id}/join", path(courseId))),
+    onSuccess: (participant, courseId) => {
+      client.setQueryData(studyKeys.me(courseId), participant);
+      return client.invalidateQueries({ queryKey: studyKeys.mine });
+    },
+  });
+}
+
+/** Sets the participant's display name in one study. Header mode only. */
+export function useStudyProfile() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ courseId, displayName }: { courseId: number; displayName: string }) =>
+      unwrap(
+        untypedApi.PUT<StudyParticipant>("/api/study/{course_id}/profile", {
+          ...path(courseId),
+          body: { display_name: displayName },
+        }),
+      ),
+    onSuccess: (participant, { courseId }) => {
+      client.setQueryData(studyKeys.me(courseId), participant);
+      return client.invalidateQueries({ queryKey: studyKeys.mine });
+    },
+  });
+}

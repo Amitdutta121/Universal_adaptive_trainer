@@ -14,8 +14,6 @@
  */
 
 import { LogOut, Plus, Settings } from "lucide-react";
-import type { Route } from "next";
-import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { type PendingToggle, ToggleDialog } from "@/components/question-setup/toggle-dialog";
 import { QueryError } from "@/components/query-state";
@@ -37,13 +35,14 @@ import {
   useAssessmentCatalog,
   useCoursesOverview,
   useCurrentUser,
-  useLogout,
   useQuestionVisibility,
   useSetQuestionVisibility,
   useUpdateCourse,
 } from "@/lib/api/queries";
+import { useSignOut } from "@/lib/api/auth";
 import type { Schemas } from "@/lib/api/types";
 import { coursePath } from "@/lib/course";
+import { BASE_PATH } from "@/lib/env";
 import { SettingsDialog } from "../settings/settings-screen";
 import { NewCourseDialog } from "./new-course-dialog";
 import { GradingNote, TypeGroups } from "./question-type-picker";
@@ -63,7 +62,7 @@ const STEPS: Record<string, { label: string; action: string; path: string }> = {
 };
 
 function openCourse(courseId: number, path = "/books") {
-  window.location.assign(coursePath(courseId, path));
+  window.location.assign(BASE_PATH + coursePath(courseId, path));
 }
 
 function plural(count: number, one: string, many = `${one}s`) {
@@ -498,24 +497,20 @@ export function CourseFormDialog({
 
 /** My courses has no sidebar, so the account and sign-out live in its header. */
 function SignOutButton() {
-  const router = useRouter();
   const currentUser = useCurrentUser();
-  const logout = useLogout();
-
-  const signOut = async () => {
-    await logout.mutateAsync();
-    router.push("/login" as Route);
-  };
+  const { visible: canSignOut, pending, signOut } = useSignOut();
 
   return (
     <>
       {currentUser.data?.email ? (
         <span className="text-muted-foreground text-sm">{currentUser.data.email}</span>
       ) : null}
-      <Button variant="outline" disabled={logout.isPending} onClick={() => void signOut()}>
-        <LogOut />
-        Sign out
-      </Button>
+      {canSignOut ? (
+        <Button variant="outline" disabled={pending} onClick={() => void signOut()}>
+          <LogOut />
+          Sign out
+        </Button>
+      ) : null}
     </>
   );
 }

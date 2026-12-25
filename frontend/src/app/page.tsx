@@ -6,7 +6,8 @@
  * there are no real numbers, quotes or prices to put in them. Do not add placeholder ones.
  *
  * Both screenshots are real captures of the running app (docs/images), not mocks.
- * Public and static (see `isLandingRoute` in `components/app-chrome.tsx`).
+ * Public and static (see `isLandingRoute` in `components/app-chrome.tsx`). In header-auth mode
+ * `RootModeGate` replaces it with a redirect by role.
  */
 
 import {
@@ -36,6 +37,8 @@ import {
   Steps,
 } from "@/components/launch-ui/sections";
 import { Badge, LayoutLines } from "@/components/launch-ui/ui/primitives";
+import { BASE_PATH } from "@/lib/env";
+import { RootModeGate } from "./root-mode-gate";
 
 export const metadata: Metadata = {
   title: "Adaptive Trainer",
@@ -144,119 +147,121 @@ const FAQS: FAQEntry[] = [
 
 export default function LandingPage() {
   return (
-    <main className="min-h-screen w-full bg-background text-foreground">
-      <LayoutLines />
-      <Navbar
-        name={NAME}
-        links={[
-          { text: "How it works", href: "#how-it-works" },
-          { text: "Features", href: "#features" },
-          { text: "For students", href: "#students" },
-          { text: "FAQ", href: "#faq" },
-        ]}
-        signIn={{ text: "Sign in", href: "/login" }}
-        cta={{ text: "Create an account", href: "/register" }}
-      />
+    <RootModeGate>
+      <main className="min-h-screen w-full bg-background text-foreground">
+        <LayoutLines />
+        <Navbar
+          name={NAME}
+          links={[
+            { text: "How it works", href: "#how-it-works" },
+            { text: "Features", href: "#features" },
+            { text: "For students", href: "#students" },
+            { text: "FAQ", href: "#faq" },
+          ]}
+          signIn={{ text: "Sign in", href: "/login" }}
+          cta={{ text: "Create an account", href: "/register" }}
+        />
 
-      <Hero
-        badge={
-          <Badge className="animate-appear">
-            <span className="text-muted-foreground">Instructor accounts are open.</span>
-            <Link href="/register" className="text-brand">
-              Create one
-            </Link>
-          </Badge>
-        }
-        title="Adaptive practice, built from your own course material."
-        description="Bring the material you already teach from. Adaptive Trainer turns it into a reviewed question bank, then gives each student the question they need next."
-        actions={[
-          { text: "Create an account", href: "/register" },
-          { text: "Join a classroom", href: "/students/join", variant: "glow" },
-        ]}
-        mockup={
-          // A crop at close to native scale, so the text stays readable. `unoptimized`
-          // because Next would otherwise resize the file and change that scale.
-          <div className="relative aspect-[1120/720] w-full overflow-hidden">
-            <Image
-              src="/landing/review-queue.png"
-              alt="The review queue. A Parsons question with its shuffled code blocks and the reference solution on the left, and the verdicts of the four judges on the right."
-              width={1120}
-              height={1065}
-              priority
-              unoptimized
-              className="absolute top-0 left-0 h-auto w-full -translate-y-[14%]"
-            />
-          </div>
-        }
-      />
+        <Hero
+          badge={
+            <Badge className="animate-appear">
+              <span className="text-muted-foreground">Instructor accounts are open.</span>
+              <Link href="/register" className="text-brand">
+                Create one
+              </Link>
+            </Badge>
+          }
+          title="Adaptive practice, built from your own course material."
+          description="Bring the material you already teach from. Adaptive Trainer turns it into a reviewed question bank, then gives each student the question they need next."
+          actions={[
+            { text: "Create an account", href: "/register" },
+            { text: "Join a classroom", href: "/students/join", variant: "glow" },
+          ]}
+          mockup={
+            // A crop at close to native scale, so the text stays readable. `unoptimized`
+            // because Next would otherwise resize the file and change that scale.
+            <div className="relative aspect-[1120/720] w-full overflow-hidden">
+              <Image
+                src={`${BASE_PATH}/landing/review-queue.png`}
+                alt="The review queue. A Parsons question with its shuffled code blocks and the reference solution on the left, and the verdicts of the four judges on the right."
+                width={1120}
+                height={1065}
+                priority
+                unoptimized
+                className="absolute top-0 left-0 h-auto w-full -translate-y-[14%]"
+              />
+            </div>
+          }
+        />
 
-      <Steps
-        id="how-it-works"
-        title="From course material to classroom in four steps."
-        description="You stay in charge of every question. The product does the drafting, checking and adapting."
-        steps={STEPS}
-      />
+        <Steps
+          id="how-it-works"
+          title="From course material to classroom in four steps."
+          description="You stay in charge of every question. The product does the drafting, checking and adapting."
+          steps={STEPS}
+        />
 
-      <Items id="features" title="Everything the course needs, in one place." items={FEATURES} />
+        <Items id="features" title="Everything the course needs, in one place." items={FEATURES} />
 
-      <Split
-        id="students"
-        title="Practice that follows each student."
-        description="Students open a join link, type their name and start. No account, nothing to install."
-        points={[
-          "The next question targets the subtopic they are weakest in.",
-          "Every answer is scored, with feedback and the correct solution.",
-          "Topic mastery updates after each answer, so progress is visible.",
-          "Coming back on the same browser resumes the open session.",
-        ]}
-        action={{ text: "Join a classroom", href: "/students/join" }}
-        media={
-          <div className="relative aspect-[1036/900] w-full overflow-hidden">
-            <Image
-              src="/landing/student-result.png"
-              alt="A student's result screen: the answer is scored, with written feedback, the change in topic mastery and the correct order of the code blocks."
-              width={1036}
-              height={1160}
-              unoptimized
-              className="absolute top-0 left-0 h-auto w-full"
-            />
-          </div>
-        }
-      />
+        <Split
+          id="students"
+          title="Practice that follows each student."
+          description="Students open a join link, type their name and start. No account, nothing to install."
+          points={[
+            "The next question targets the subtopic they are weakest in.",
+            "Every answer is scored, with feedback and the correct solution.",
+            "Topic mastery updates after each answer, so progress is visible.",
+            "Coming back on the same browser resumes the open session.",
+          ]}
+          action={{ text: "Join a classroom", href: "/students/join" }}
+          media={
+            <div className="relative aspect-[1036/900] w-full overflow-hidden">
+              <Image
+                src={`${BASE_PATH}/landing/student-result.png`}
+                alt="A student's result screen: the answer is scored, with written feedback, the change in topic mastery and the correct order of the code blocks."
+                width={1036}
+                height={1160}
+                unoptimized
+                className="absolute top-0 left-0 h-auto w-full"
+              />
+            </div>
+          }
+        />
 
-      <FAQ id="faq" title="Questions" items={FAQS} />
+        <FAQ id="faq" title="Questions" items={FAQS} />
 
-      <CTA
-        title="Turn your course material into adaptive practice."
-        actions={[
-          { text: "Create an account", href: "/register" },
-          { text: "Sign in", href: "/login", variant: "glow" },
-        ]}
-      />
+        <CTA
+          title="Turn your course material into adaptive practice."
+          actions={[
+            { text: "Create an account", href: "/register" },
+            { text: "Sign in", href: "/login", variant: "glow" },
+          ]}
+        />
 
-      <FooterSection
-        name={NAME}
-        tagline="A reviewed question bank from your own course material, and adaptive practice for every student."
-        columns={[
-          {
-            title: "Product",
-            links: [
-              { text: "How it works", href: "/#how-it-works" },
-              { text: "Features", href: "/#features" },
-              { text: "For students", href: "/#students" },
-              { text: "FAQ", href: "/#faq" },
-            ],
-          },
-          {
-            title: "Account",
-            links: [
-              { text: "Sign in", href: "/login" },
-              { text: "Create an account", href: "/register" },
-              { text: "Join a classroom", href: "/students/join" },
-            ],
-          },
-        ]}
-      />
-    </main>
+        <FooterSection
+          name={NAME}
+          tagline="A reviewed question bank from your own course material, and adaptive practice for every student."
+          columns={[
+            {
+              title: "Product",
+              links: [
+                { text: "How it works", href: "/#how-it-works" },
+                { text: "Features", href: "/#features" },
+                { text: "For students", href: "/#students" },
+                { text: "FAQ", href: "/#faq" },
+              ],
+            },
+            {
+              title: "Account",
+              links: [
+                { text: "Sign in", href: "/login" },
+                { text: "Create an account", href: "/register" },
+                { text: "Join a classroom", href: "/students/join" },
+              ],
+            },
+          ]}
+        />
+      </main>
+    </RootModeGate>
   );
 }

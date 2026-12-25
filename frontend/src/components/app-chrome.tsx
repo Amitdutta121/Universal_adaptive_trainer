@@ -1,6 +1,8 @@
 "use client";
 
-import { usePathname } from "next/navigation";
+import type { Route } from "next";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { AgentProvider, AgentSidebar } from "@/components/agent/agent-panel";
 import { AppSidebar } from "@/components/app-sidebar";
 import { AuthGate } from "@/components/auth-gate";
@@ -8,6 +10,7 @@ import { CourseGate } from "@/components/course-gate";
 import { StudentBrand } from "@/components/student-brand";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { VerifyEmailBanner } from "@/components/verify-email-banner";
+import { useIsHeaderMode } from "@/lib/api/auth";
 import { courseIdFromPath } from "@/lib/course";
 import { isStudentPath } from "@/lib/navigation";
 
@@ -61,6 +64,10 @@ function StudentChrome({ children, wide }: { children: React.ReactNode; wide: bo
   const quizCourse = /^\/students\/quiz\/(\d+)/.exec(pathname)?.[1] ?? null;
   // The study page (`/students/study/{courseId}`) brands itself as the study.
   const studyCourse = /^\/students\/study\/(\d+)/.exec(pathname)?.[1] ?? null;
+  // Header mode has a student home to go back to; password mode has only the study page.
+  const headerMode = useIsHeaderMode();
+  // The header-mode student home and profile list the studies, so they brand as the study too.
+  const studentHome = pathname === "/students" || pathname.startsWith("/students/profile");
   return (
     <main className="student-shell min-h-screen">
       <div className="student-shell__backdrop" />
@@ -70,10 +77,12 @@ function StudentChrome({ children, wide }: { children: React.ReactNode; wide: bo
         }
       >
         {/* The session screen puts the brand beside its progress card itself. */}
-        {wide ? null : studyCourse ? (
+        {wide ? null : studentHome ? (
+          <StudentBrand title="Learning Study" href="/students" productName={false} />
+        ) : studyCourse ? (
           <StudentBrand
             title="Learning Study"
-            href={`/students/study/${studyCourse}`}
+            href={headerMode ? "/students" : `/students/study/${studyCourse}`}
             productName={false}
           />
         ) : quizCourse ? (
@@ -94,6 +103,19 @@ const SIGNED_OUT_ROUTES = new Set([
   "/forgot-password",
   "/reset-password",
 ]);
+
+/**
+ * The signed-out account screens (sign in, sign up, password reset) do not exist in header mode:
+ * the gateway signs people in, so they go to the root, which routes them by role.
+ */
+function SignedOutRoute({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const headerMode = useIsHeaderMode();
+  useEffect(() => {
+    if (headerMode) router.replace("/" as Route);
+  }, [headerMode, router]);
+  return headerMode ? null : <>{children}</>;
+}
 
 export function AppChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -122,7 +144,8 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
   // before any account or backend exists, so it must be reachable logged out.
   const isLandingRoute = pathname === "/";
 
-  if (isSignedOutRoute || isExperimentRoute || isLandingRoute) return <>{children}</>;
+  if (isSignedOutRoute) return <SignedOutRoute>{children}</SignedOutRoute>;
+  if (isExperimentRoute || isLandingRoute) return <>{children}</>;
   if (isCoursePicker) return <AuthGate>{children}</AuthGate>;
   return isStudentRoute ? (
     <StudentChrome wide={isStudentSession}>{children}</StudentChrome>

@@ -181,6 +181,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Auth Mode
+         * @description Public, both modes: how the frontend should authenticate.
+         */
+        get: operations["read_auth_mode_api_auth_mode_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/whoami": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whoami
+         * @description Header mode: who the gateway headers name, and whether that is a granted professor.
+         *
+         *     401 without valid headers. Never creates or promotes an account.
+         */
+        get: operations["whoami_api_auth_whoami_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/me": {
         parameters: {
             query?: never;
@@ -191,6 +233,8 @@ export interface paths {
         /**
          * Read Current User
          * @description The frontend's session check: 401 with no cookie, the professor's account otherwise.
+         *
+         *     In header mode: 401 without gateway headers, 403 ``not_professor`` for a student.
          *
          *     ``is_verified`` drives the Studio's "verify your email" banner.
          */
@@ -2664,6 +2708,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/study/{course_id}/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Join
+         * @description Header mode: join this course's study (201), or the existing participant (200).
+         */
+        post: operations["join_api_study__course_id__join_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/{course_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Profile
+         * @description Header mode: change the name the participant is shown by.
+         */
+        put: operations["update_profile_api_study__course_id__profile_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/study/{course_id}/steps/{step}": {
         parameters: {
             query?: never;
@@ -2695,6 +2779,26 @@ export interface paths {
          * @description The classroom learner the adaptive arm trains as, enrolled on first call.
          */
         post: operations["learner_api_study__course_id__learner_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/study/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Mine
+         * @description Header mode: every study this gateway user has joined (empty when none).
+         */
+        get: operations["mine_api_study_mine_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3089,6 +3193,16 @@ export interface components {
             mastery_before?: number | null;
             /** Mastery After */
             mastery_after?: number | null;
+        };
+        /** AuthModeOut */
+        AuthModeOut: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "password" | "header";
+            /** Logout Url */
+            logout_url: string | null;
         };
         /** BatchRunListResponse */
         BatchRunListResponse: {
@@ -7170,6 +7284,12 @@ export interface components {
             /** Password */
             password: string;
         };
+        /** StudyMembershipOut */
+        StudyMembershipOut: {
+            /** Course Id */
+            course_id: number;
+            participant: components["schemas"]["StudyParticipantOut"];
+        };
         /** StudyParticipantOut */
         StudyParticipantOut: {
             /** Code */
@@ -7187,6 +7307,13 @@ export interface components {
             steps: {
                 [key: string]: boolean;
             };
+            /** Display Name */
+            display_name?: string | null;
+        };
+        /** StudyProfileRequest */
+        StudyProfileRequest: {
+            /** Display Name */
+            display_name: string;
         };
         /** StudyResetPasswordRequest */
         StudyResetPasswordRequest: {
@@ -8092,6 +8219,23 @@ export interface components {
          * @enum {string}
          */
         WarningSeverity: "defect" | "info";
+        /** WhoAmIOut */
+        WhoAmIOut: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "professor" | "student";
+            /** Email */
+            email: string;
+            /** Name */
+            name: string;
+            /**
+             * External Id
+             * Format: uuid
+             */
+            external_id: string;
+        };
         /**
          * WholeBookSpec
          * @description One instruction for every chunk of a book's current version.
@@ -8495,6 +8639,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_auth_mode_api_auth_mode_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthModeOut"];
+                };
+            };
+        };
+    };
+    whoami_api_auth_whoami_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhoAmIOut"];
                 };
             };
         };
@@ -13109,6 +13293,72 @@ export interface operations {
             };
         };
     };
+    join_api_study__course_id__join_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyParticipantOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_profile_api_study__course_id__profile_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudyProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyParticipantOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_step_api_study__course_id__steps__step__put: {
         parameters: {
             query?: never;
@@ -13176,6 +13426,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mine_api_study_mine_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudyMembershipOut"][];
                 };
             };
         };

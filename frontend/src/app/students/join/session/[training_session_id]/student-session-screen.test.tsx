@@ -50,6 +50,8 @@ let review: unknown;
 let next: { data: ServedQuestionOut | undefined; error: unknown; isError: boolean };
 const mutateAsync = vi.fn(async () => answered);
 
+vi.mock("@/lib/api/auth", () => ({ useIsHeaderMode: () => false }));
+
 vi.mock("@/lib/api/queries", () => ({
   useTrainingSession: () => ({
     isPending: false,

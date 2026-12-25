@@ -44,6 +44,13 @@ class EmailNotVerifiedError(AdaptiveTrainerError):
     code = "email_not_verified"
 
 
+class NotProfessorError(AdaptiveTrainerError):
+    """Header mode: the gateway's user is not a granted professor, e.g. a student (ADR-105)."""
+
+    status_code = status.HTTP_403_FORBIDDEN
+    code = "not_professor"
+
+
 class AdminRequiredError(AdaptiveTrainerError):
     """Only an admin (a superuser account) may change instance-wide settings (Task 42)."""
 

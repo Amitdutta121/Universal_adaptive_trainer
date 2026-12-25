@@ -250,6 +250,14 @@ class Settings(BaseSettings):
     #: Unset: session cookies are ``Secure`` everywhere except development. Set false only
     #: for a deployment served over plain HTTP (no TLS), where browsers drop Secure cookies.
     cookie_secure: bool | None = None
+    #: ``password``: the app's own cookie logins (local development). ``header``: identity comes
+    #: only from the gateway's ``X-Auth-*`` headers on each request (UNR Keycloak, ADR-105);
+    #: the password routes are 404 and no cookie is read.
+    auth_mode: Literal["password", "header"] = "password"
+    #: Where the logout buttons send the browser in header mode; unset hides them.
+    #: TODO(real): gateway logout currently fails with Keycloak 400 missing id_token_hint;
+    #: waiting on Zach.
+    gateway_logout_url: str | None = None
 
     # -- Account email (app/auth/email.py, ADR-061) ---------------------------
     #: Off for now: a registered account is verified on creation and no verification link is
@@ -303,6 +311,7 @@ class Settings(BaseSettings):
         "judge_batch_api_key",
         "judge_batch_model",
         "public_app_url",
+        "gateway_logout_url",
         "email_backend",
         "smtp_host",
         "smtp_user",

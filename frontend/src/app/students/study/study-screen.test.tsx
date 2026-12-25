@@ -39,6 +39,8 @@ const server = vi.hoisted(() => ({
   signupSteps: {} as Record<string, boolean>,
   /** Addresses a reset link was asked for. */
   forgotten: [] as string[],
+  /** `/api/auth/mode`; password mode answers 404 here, as a backend from before header auth. */
+  authMode: "password" as "password" | "header",
 }));
 
 vi.mock("@/lib/api/client", async (importOriginal) => {
@@ -51,7 +53,25 @@ vi.mock("@/lib/api/client", async (importOriginal) => {
   const out = ({ password: _password, ...rest }: Participant) => ({ ...rest });
   const handle = (method: string, path: string, init: { body?: unknown; params?: unknown }) => {
     const body = (init.body ?? {}) as Record<string, string>;
+    if (path === "/api/auth/mode") {
+      return server.authMode === "header"
+        ? ok({ mode: "header", logout_url: "https://gateway.test/logout" })
+        : fail(404, "not_found", "Not found");
+    }
     const route = path.replace("/api/study/{course_id}/", "");
+    if (route === "join" && server.authMode === "header") {
+      const account: Participant = {
+        code: "P-00000001",
+        username: "jdoe",
+        email: "jdoe@unr.edu",
+        arm: server.nextArm,
+        steps: {},
+        password: "",
+      };
+      server.accounts.push(account);
+      server.loggedIn = account;
+      return ok(out(account), 201);
+    }
     if (route === "signup") {
       if (server.accounts.some((a) => a.username === body.username.toLowerCase())) {
         return fail(409, "study_account_exists", "That username is already taken.");
@@ -171,7 +191,26 @@ beforeEach(() => {
   server.nextArm = "static";
   server.signupSteps = {};
   server.forgotten = [];
+  server.authMode = "password";
   quizzes.posttestPublished = true;
+});
+
+describe("StudyScreen in header mode", () => {
+  it("offers Join instead of the account forms, then shows the steps", async () => {
+    server.authMode = "header";
+    renderScreen();
+    const join = await screen.findByRole("button", { name: /Join the study/ });
+    expect(screen.queryByRole("tab", { name: "Create account" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: "Log in" })).toBeNull();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.queryByText(/Forgot/)).toBeNull();
+
+    fireEvent.click(join);
+    expect(await screen.findByText("Your study steps")).toBeTruthy();
+    expect(server.loggedIn?.username).toBe("jdoe");
+    // Log out goes to the gateway, not the study's own logout.
+    expect(screen.getByRole("button", { name: /Log out/ })).toBeTruthy();
+  });
 });
 
 describe("StudyScreen", () => {

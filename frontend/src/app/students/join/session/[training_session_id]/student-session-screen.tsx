@@ -18,19 +18,19 @@ import type { Route } from "next";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { PythonCodeView } from "@/components/python-code";
 import { QueryError, TableSkeleton } from "@/components/query-state";
+import { QuestionBody } from "@/components/question-body";
+import { QuestionCode } from "@/components/question-code";
+import { QuestionExplanation } from "@/components/question-explanation";
+import { asStimulus, promptStimulus } from "@/components/stimulus/stimulus-renderer";
 import { StudentBrand } from "@/components/student-brand";
+import { StudentTutorialBlocks } from "@/components/tutorial/student-tutorial-blocks";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { StudentTutorialBlocks } from "@/components/tutorial/student-tutorial-blocks";
 import { Progress } from "@/components/ui/progress";
-import { QuestionBody } from "@/components/question-body";
-import { asStimulus, promptStimulus } from "@/components/stimulus/stimulus-renderer";
-import { PythonCodeView } from "@/components/python-code";
-import { QuestionCode } from "@/components/question-code";
-import { QuestionExplanation } from "@/components/question-explanation";
 import {
   Sheet,
   SheetContent,
@@ -38,6 +38,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { useIsHeaderMode } from "@/lib/api/auth";
 import { ApiError } from "@/lib/api/client";
 import {
   runAttemptCode,
@@ -1132,6 +1133,12 @@ export function StudentSessionScreen({ trainingSessionId }: { trainingSessionId:
   // A study participant's run returns to the study's practice picker, and to the study steps
   // when an auto run ends, never to the join form or the professor console.
   const studyCourseId = studyCourseForStudent(session.data?.student_id);
+  // In header mode a study participant's brand leads to the student home, not the join form.
+  const headerMode = useIsHeaderMode();
+  const studyBrand =
+    headerMode && studyCourseId !== null
+      ? { title: "Learning Study", href: "/students", productName: false }
+      : {};
   const lobbyHref = `/students/join?set=${session.data?.set_version_id ?? ""}${
     studyCourseId !== null ? `&study=${studyCourseId}` : ""
   }` as Route;
@@ -1209,7 +1216,7 @@ export function StudentSessionScreen({ trainingSessionId }: { trainingSessionId:
 
           {/* Brand on the left, run progress on the right. */}
           <div className="flex min-w-0 flex-col gap-5 md:flex-row md:items-stretch xl:col-span-2 xl:row-start-1">
-            <StudentBrand className="mb-0 shrink-0" />
+            <StudentBrand className="mb-0 shrink-0" {...studyBrand} />
             <section className="min-w-0 flex-1 rounded-[1.25rem] border border-border/70 bg-white/86 px-5 py-5 shadow-[0_18px_40px_-34px_rgb(19_26_28_/_0.28)] sm:px-6">
               <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
                 <div className="min-w-0 flex-1 space-y-4">

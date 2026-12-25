@@ -29,6 +29,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    Uuid,
     and_,
     true,
 )
@@ -2053,8 +2054,11 @@ class UserRow(SQLAlchemyBaseUserTableUUID, Base):
     Fields beyond ``id``/``email``/``hashed_password``/``is_active`` come from
     ``fastapi_users_db_sqlalchemy``. There is no role column: only professors
     log in here, and students never do (ADR-041's join-by-link flow stays
-    anonymous).
+    anonymous). ``external_id`` is the gateway's Keycloak UUID in header mode (ADR-105): set
+    by ``app.auth.grant_professor`` or once, on the first header login whose email matches.
     """
+
+    external_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, unique=True, default=None)
 
 
 class AccessTokenRow(SQLAlchemyBaseAccessTokenTableUUID, Base):
@@ -2080,6 +2084,9 @@ class StudyParticipantRow(TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("course_id", "username", name="uq_study_participants_course_username"),
         UniqueConstraint("course_id", "email", name="uq_study_participants_course_email"),
+        UniqueConstraint(
+            "course_id", "external_id", name="uq_study_participants_course_external_id"
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -2096,6 +2103,11 @@ class StudyParticipantRow(TimestampMixin, Base):
     student_id: Mapped[int | None] = mapped_column(
         ForeignKey("students.id", ondelete="SET NULL"), default=None
     )
+    #: The gateway's Keycloak UUID in header mode (ADR-105); ``None`` for a password signup
+    #: until the same email first arrives through the gateway.
+    external_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, default=None)
+    #: What the participant asked to be called; header mode fills it from ``X-Auth-Name``.
+    display_name: Mapped[str | None] = mapped_column(String(80), default=None)
 
 
 class StudySessionRow(TimestampMixin, Base):

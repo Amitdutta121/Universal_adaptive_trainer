@@ -1,7 +1,33 @@
 # HTTPS with a certificate provided by the institution (see docker-compose.tls.yml).
 # Caddy redirects http:// to https:// on its own. It reads the cert files only at start or
 # reload, so a daily `caddy reload --force` picks up renewals (docs/DEPLOYMENT.md).
+#
+# /trainer*  -> Adaptive Trainer (Next app, basePath /trainer)
+# old trainer URLs (links already shared with students, bookmarks, emails) -> same path under /trainer
+# everything else -> home site (home/, port 4000)
 {$DOMAIN} {
 	tls /etc/tls/fullchain.pem /etc/tls/privkey.pem
-	reverse_proxy frontend:3000
+
+	# AUTH_MODE=header trusts X-Auth-* (ADR-105), so strip them from anyone but the gateway.
+	# GATEWAY_IP (.env) is the address the gateway connects from. remote_ip is the TCP peer;
+	# client_ip would trust a forwarded header. Unset, only loopback keeps its headers.
+	@not_gateway not remote_ip {$GATEWAY_IP:127.0.0.1}
+	request_header @not_gateway -X-Auth-User-Id
+	request_header @not_gateway -X-Auth-Email
+	request_header @not_gateway -X-Auth-Name
+	request_header @not_gateway -X-Auth-Groups
+
+	@trainer path /trainer /trainer/*
+	handle @trainer {
+		reverse_proxy frontend:3000
+	}
+
+	@legacy path /login /register /verify /forgot-password /reset-password /settings /settings/* /courses /courses/* /students /students/* /api/*
+	handle @legacy {
+		redir * /trainer{uri} 308
+	}
+
+	handle {
+		reverse_proxy home:4000
+	}
 }

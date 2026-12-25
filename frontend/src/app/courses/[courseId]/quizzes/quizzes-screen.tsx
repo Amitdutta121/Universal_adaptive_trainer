@@ -31,6 +31,7 @@ import {
 import type { Schemas } from "@/lib/api/types";
 import { useDeleteQuiz, useQuizzes, useSetQuizPublished } from "@/lib/api/quizzes";
 import { useCourseId, useCoursePath } from "@/lib/use-course";
+import { BASE_PATH } from "@/lib/env";
 import { SECTIONS_BY_KEY } from "@/lib/navigation";
 
 type QuizSummary = Schemas["QuizSummaryOut"];
@@ -52,7 +53,7 @@ export function useStudentQuizLink(courseId: number) {
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
   const path = `/students/quiz/${courseId}`;
-  return { path, url: origin ? `${origin}${path}` : path };
+  return { path, url: origin ? `${origin}${BASE_PATH}${path}` : path };
 }
 
 export function DeleteQuizDialog({

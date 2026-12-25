@@ -51,8 +51,23 @@ const STUDIES: Record<number, StudyConfig> = {
   },
 };
 
+/** What a participant does, in order; `step` is the key the account records it under. */
+export const STUDY_OUTLINE: { step: string; title: string; description?: string }[] = [
+  { step: "consent", title: "Consent", description: "Read about the study and agree to take part." },
+  { step: "demographics", title: "Demographic survey" },
+  { step: "pretest", title: "Pre-test" },
+  { step: "practice", title: "Practice", description: "Practise Python on each topic." },
+  { step: "posttest", title: "Post-test" },
+  { step: "survey", title: "Learning survey" },
+];
+
 export function studyFor(courseId: number): StudyConfig | null {
   return STUDIES[courseId] ?? null;
+}
+
+/** The course ids that run a study, for the student home's list. */
+export function studyCourseIds(): number[] {
+  return Object.keys(STUDIES).map(Number);
 }
 
 /** The study's quiz ids, whose browser-kept answers belong to the logged-in participant. */

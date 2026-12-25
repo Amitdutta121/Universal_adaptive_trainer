@@ -147,6 +147,8 @@ export const SECTIONS_BY_KEY: Record<string, NavSection> = Object.fromEntries(
  * both the chrome and the theme provider branch on it.
  */
 export const isStudentPath = (pathname: string) =>
+  pathname === "/students" ||
+  pathname.startsWith("/students/profile") ||
   pathname.startsWith("/students/join") ||
   pathname.startsWith("/students/quiz") ||
   pathname.startsWith("/students/study");

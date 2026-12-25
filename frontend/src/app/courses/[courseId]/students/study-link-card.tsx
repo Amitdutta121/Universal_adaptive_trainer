@@ -10,6 +10,7 @@ import { CopyButton } from "@/components/copy-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { BASE_PATH } from "@/lib/env";
 
 /** Pseudonymised research exports (ADR-091): keyed by participant code, no username or email. */
 const EXPORTS = [
@@ -26,7 +27,7 @@ export function StudyLinkCard({ courseId }: { courseId: number }) {
   if (!studyFor(courseId)) return null;
 
   const path = `/students/study/${courseId}`;
-  const url = origin ? `${origin}${path}` : path;
+  const url = origin ? `${origin}${BASE_PATH}${path}` : path;
   return (
     <Card className="border-border/70">
       <CardHeader className="gap-2">

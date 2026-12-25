@@ -25,6 +25,7 @@ import { createContext, type ReactNode, useCallback, useContext, useMemo, useSta
 import { toast } from "sonner";
 import { RecipeEditorDialog } from "@/app/experimental_tutorial/recipe-builder";
 import { COURSE_HEADER } from "@/lib/api/client";
+import { BASE_PATH } from "@/lib/env";
 import { useApprovalCards } from "./approval-card";
 import { ChatAskContext } from "./chat-ask";
 import { type ChatAttachments, useChatAttachments } from "./chat-attachments";
@@ -200,7 +201,7 @@ export function AgentProvider({ courseId, children }: { courseId: number; childr
   return (
     <CopilotKitProvider
       key={courseId}
-      runtimeUrl="/copilotkit"
+      runtimeUrl={`${BASE_PATH}/copilotkit`}
       headers={headers}
       showDevConsole={false}
       enableInspector={false}

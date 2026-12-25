@@ -11,18 +11,30 @@ All of it is fastapi-users' own routers (ADR-061); nothing here hand-rolls a sig
 
 An unverified account can log in and use the Studio; only the routes that spend LLM or
 embedder credit require a verified one (:func:`app.auth.backend.current_verified_user`).
+
+In header mode (``AUTH_MODE=header``, ADR-105) the gateway authenticates: every router above is
+404, ``/whoami`` says who the headers name, and ``/me`` resolves the professor from them.
 """
 
 from __future__ import annotations
 
 import uuid
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi_users import schemas
 from pydantic import BaseModel, EmailStr
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.auth.backend import auth_backend, current_active_user, fastapi_users
+from app.auth.backend import (
+    auth_backend,
+    current_active_user,
+    fastapi_users,
+    resolve_professor,
+)
+from app.auth.headers import gateway_identity, require_header_mode, require_password_mode
+from app.config import get_settings
+from app.persistence.async_database import get_async_session
 from app.persistence.models import UserRow
 
 
@@ -43,10 +55,56 @@ class UserCreate(schemas.CreateUpdateDictModel):
 
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-router.include_router(fastapi_users.get_auth_router(auth_backend))
-router.include_router(fastapi_users.get_register_router(UserRead, UserCreate))  # type: ignore[type-var]
-router.include_router(fastapi_users.get_verify_router(UserRead))
-router.include_router(fastapi_users.get_reset_password_router())
+#: Login, logout, registration, verification and password reset: 404 in header mode.
+_PASSWORD_ONLY = [Depends(require_password_mode)]
+router.include_router(fastapi_users.get_auth_router(auth_backend), dependencies=_PASSWORD_ONLY)
+router.include_router(
+    fastapi_users.get_register_router(UserRead, UserCreate),  # type: ignore[type-var]
+    dependencies=_PASSWORD_ONLY,
+)
+router.include_router(fastapi_users.get_verify_router(UserRead), dependencies=_PASSWORD_ONLY)
+router.include_router(fastapi_users.get_reset_password_router(), dependencies=_PASSWORD_ONLY)
+
+
+class AuthModeOut(BaseModel):
+    mode: Literal["password", "header"]
+    #: Where logout sends the browser in header mode; ``None`` hides logout.
+    logout_url: str | None
+
+
+@router.get("/mode", response_model=AuthModeOut)
+def read_auth_mode() -> AuthModeOut:
+    """Public, both modes: how the frontend should authenticate."""
+    settings = get_settings()
+    # TODO(real): gateway logout fails with Keycloak 400 missing id_token_hint (waiting on Zach).
+    return AuthModeOut(mode=settings.auth_mode, logout_url=settings.gateway_logout_url)
+
+
+class WhoAmIOut(BaseModel):
+    role: Literal["professor", "student"]
+    email: str
+    name: str
+    external_id: uuid.UUID
+
+
+@router.get("/whoami", response_model=WhoAmIOut, dependencies=[Depends(require_header_mode)])
+async def whoami(
+    request: Request, session: Annotated[AsyncSession, Depends(get_async_session)]
+) -> WhoAmIOut:
+    """Header mode: who the gateway headers name, and whether that is a granted professor.
+
+    401 without valid headers. Never creates or promotes an account.
+    """
+    identity = gateway_identity(request)
+    if identity is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+    professor = await resolve_professor(session, identity)
+    return WhoAmIOut(
+        role="professor" if professor is not None else "student",
+        email=identity.email,
+        name=identity.name,
+        external_id=identity.external_id,
+    )
 
 
 class CurrentUserOut(BaseModel):
@@ -63,6 +121,8 @@ class CurrentUserOut(BaseModel):
 @router.get("/me", response_model=CurrentUserOut)
 def read_current_user(user: Annotated[UserRow, Depends(current_active_user)]) -> CurrentUserOut:
     """The frontend's session check: 401 with no cookie, the professor's account otherwise.
+
+    In header mode: 401 without gateway headers, 403 ``not_professor`` for a student.
 
     ``is_verified`` drives the Studio's "verify your email" banner.
     """

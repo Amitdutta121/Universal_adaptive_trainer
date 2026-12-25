@@ -17,7 +17,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { API_BASE_URL } from "@/lib/env";
+import { API_BASE_URL, appPathname } from "@/lib/env";
 import { ApiError, api, COURSE_HEADER, STUDENT_HEADER, unwrap } from "./client";
 import type {
   GuidelineListResponse,
@@ -186,7 +186,7 @@ export const qk = {
  * can't produce, so it's a plain `fetch` instead.
  */
 async function login(email: string, password: string): Promise<void> {
-  const response = await fetch("/api/auth/login", {
+  const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ username: email, password }),
@@ -200,7 +200,7 @@ async function activateCurriculumVersion(
   versionId: number,
 ): Promise<Schemas["CurriculumVersionDetail"]> {
   // A plain fetch, so the client's course middleware does not run: name the course here.
-  const courseId = /^\/courses\/(\d+)/.exec(window.location.pathname)?.[1];
+  const courseId = /^\/courses\/(\d+)/.exec(appPathname())?.[1];
   const response = await fetch(`${API_BASE_URL}/api/curriculum/versions/${versionId}/activate`, {
     method: "POST",
     headers: { Accept: "application/json", ...(courseId ? { [COURSE_HEADER]: courseId } : {}) },

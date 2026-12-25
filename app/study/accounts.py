@@ -11,7 +11,9 @@ single-use emailed link (ADR-103). Expired logins and links are deleted whenever
 from __future__ import annotations
 
 import hashlib
+import re
 import secrets
+import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Literal, get_args
 
@@ -20,6 +22,7 @@ from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.auth.email import send_study_password_reset_email
+from app.auth.headers import GatewayIdentity
 from app.errors import (
     StudyAccountExistsError,
     StudyBadCredentialsError,
@@ -42,6 +45,10 @@ STUDY_STEPS: tuple[str, ...] = get_args(StudyStep)
 SESSION_LIFETIME = timedelta(days=7)
 #: How long an emailed password-reset link works.
 RESET_LIFETIME = timedelta(hours=1)
+
+#: Username length limits, as the signup form's (``app/web/routes/api/study.py``).
+USERNAME_MIN, USERNAME_MAX = 3, 32
+DISPLAY_NAME_MAX = 80
 
 _passwords = PasswordHelper()
 
@@ -105,6 +112,20 @@ def register(
         raise StudyAccountExistsError("That username is already taken.")
     if taken:
         raise StudyAccountExistsError("An account with that email already exists. Log in instead.")
+    return _create(session, course_id, username=username, email=email, password=password)
+
+
+def _create(
+    session: Session,
+    course_id: int,
+    *,
+    username: str,
+    email: str,
+    password: str,
+    external_id: uuid.UUID | None = None,
+    display_name: str | None = None,
+) -> StudyParticipantRow:
+    """Insert a participant with a new ``P-`` code and the next arm in sign-up order."""
     row = StudyParticipantRow(
         course_id=course_id,
         code=_new_code(session),
@@ -113,10 +134,108 @@ def register(
         hashed_password=_passwords.hash(password),
         arm=arm_for_signup(session, course_id),
         steps={},
+        external_id=external_id,
+        display_name=display_name,
     )
     session.add(row)
     session.flush()
     return row
+
+
+def _clip_display_name(name: str) -> str | None:
+    return name.strip()[:DISPLAY_NAME_MAX] or None
+
+
+def _gateway_username(session: Session, course_id: int, email: str) -> str:
+    """The NetID (the email's local part) as a username, made unique in this course."""
+    base = re.sub(r"[^a-z0-9_.-]", "", email.split("@", 1)[0].lower())[:USERNAME_MAX]
+    base = base if len(base) >= USERNAME_MIN else (base + "user")[:USERNAME_MAX]
+    taken = set(
+        session.scalars(
+            select(StudyParticipantRow.username).where(
+                StudyParticipantRow.course_id == course_id,
+                StudyParticipantRow.username.like(f"{base[: USERNAME_MAX - 4]}%"),
+            )
+        )
+    )
+    candidate, number = base, 1
+    while candidate in taken:
+        number += 1
+        suffix = f"-{number}"
+        candidate = base[: USERNAME_MAX - len(suffix)] + suffix
+    return candidate
+
+
+def gateway_participant(
+    session: Session, course_id: int, external_id: uuid.UUID
+) -> StudyParticipantRow:
+    """Header mode: this gateway user's participant in the course; raises when not joined."""
+    row = session.scalar(
+        select(StudyParticipantRow).where(
+            StudyParticipantRow.course_id == course_id,
+            StudyParticipantRow.external_id == external_id,
+        )
+    )
+    if row is None:
+        raise StudyLoginRequiredError("Join the study to continue.")
+    return row
+
+
+def gateway_participations(session: Session, external_id: uuid.UUID) -> list[StudyParticipantRow]:
+    """Header mode: every course's participant this gateway user is."""
+    return list(
+        session.scalars(
+            select(StudyParticipantRow)
+            .where(StudyParticipantRow.external_id == external_id)
+            .order_by(StudyParticipantRow.course_id)
+        )
+    )
+
+
+def join(
+    session: Session, course_id: int, identity: GatewayIdentity
+) -> tuple[StudyParticipantRow, bool]:
+    """Header mode: the gateway user's participant in this course, and whether it is new.
+
+    Matched by ``(course_id, external_id)``; else a participant here with the same email and
+    no ``external_id`` (a password signup) is linked; else a new one is created exactly as a
+    signup is (next arm in sign-up order, new code), with an unusable random password.
+    """
+    CourseRepository(session).get(course_id)
+    existing = session.scalar(
+        select(StudyParticipantRow).where(
+            StudyParticipantRow.course_id == course_id,
+            StudyParticipantRow.external_id == identity.external_id,
+        )
+    )
+    if existing is not None:
+        return existing, False
+    by_email = session.scalar(
+        select(StudyParticipantRow).where(
+            StudyParticipantRow.course_id == course_id,
+            StudyParticipantRow.email == identity.email,
+        )
+    )
+    if by_email is not None:
+        if by_email.external_id is not None:
+            raise StudyAccountExistsError(
+                "Another account with this email has already joined this study."
+            )
+        by_email.external_id = identity.external_id
+        if not by_email.display_name:
+            by_email.display_name = _clip_display_name(identity.name)
+        session.flush()
+        return by_email, False
+    row = _create(
+        session,
+        course_id,
+        username=_gateway_username(session, course_id, identity.email),
+        email=identity.email,
+        password=secrets.token_urlsafe(32),
+        external_id=identity.external_id,
+        display_name=_clip_display_name(identity.name),
+    )
+    return row, True
 
 
 def authenticate(

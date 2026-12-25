@@ -161,6 +161,13 @@ ALLOWLIST: dict[tuple[str, str], str] = {
     ("GET", "/api/study/{course_id}/me"): "returns the cookie's own participant only",
     ("PUT", "/api/study/{course_id}/steps/{step}"): "changes the cookie's own participant only",
     ("POST", "/api/study/{course_id}/learner"): "the cookie's own participant's learner only",
+    # Header mode (ADR-105): keyed by the gateway's X-Auth-User-Id, never by an id in the
+    # request; 404 in password mode (test_header_auth.py).
+    ("GET", "/api/auth/mode"): "public; the auth mode and logout URL, no account data",
+    ("GET", "/api/auth/whoami"): "header mode; the headers' own identity only",
+    ("GET", "/api/study/mine"): "header mode; the gateway user's own participants only",
+    ("POST", "/api/study/{course_id}/join"): "header mode; the gateway user's own participant",
+    ("PUT", "/api/study/{course_id}/profile"): "header mode; the gateway user's own participant",
     # Model settings are instance-wide by design (Task 41-42): no account owns them, keys are
     # masked, and every write needs a superuser (test_settings_api.py).
     ("GET", "/api/settings"): "instance-wide model settings; keys masked; no account data",
