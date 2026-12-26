@@ -139,10 +139,12 @@ ALLOWLIST: dict[tuple[str, str], str] = {
     ("GET", "/api/student-quizzes/courses/{course_id}"): "public quiz link; published only",
     ("GET", "/api/student-quizzes/{quiz_id}"): "public quiz link; published only",
     ("GET", "/api/student-quizzes/{quiz_id}/topics/{topic_id}"): (
-        "public quiz link; published only, no answer key"
+        "public quiz link; published only, no answer key; a study quiz needs its participant "
+        "(test_study_access.py)"
     ),
     ("POST", "/api/student-quizzes/{quiz_id}/questions/{quiz_question_id}/answer"): (
-        "public quiz link; marks one answer of a published quiz, stores nothing"
+        "public quiz link; marks one answer of a published quiz, stores nothing; a study quiz "
+        "needs its participant (test_study_access.py)"
     ),
     ("POST", "/api/student-quizzes/{quiz_id}/questions/{quiz_question_id}/run"): (
         "public quiz link; runs a student's Python for a published quiz, stores nothing"

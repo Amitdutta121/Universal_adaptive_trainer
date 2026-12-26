@@ -25,6 +25,9 @@ run, must carry the learner's ``resume_token`` in ``X-Student-Token``. Run and a
 are sequential, so without it an edited URL would reach another learner's run -- and
 through it another professor's course. A run that is not the token holder's is the same
 404 as one that does not exist.
+
+In header mode (ADR-105) none of this is anonymous: every route here needs the gateway identity,
+and a learner belongs to the gateway user who enrolled it (ADR-106).
 """
 
 from __future__ import annotations
@@ -45,6 +48,7 @@ from app.adaptive.service import FOCUS_QUESTION_LIMIT, attempt_variant
 from app.assessment.run import RunCodeOut, RunCodeRequest, run_student_code
 from app.assessment.serving import student_payload
 from app.auth.backend import current_active_user
+from app.auth.headers import GatewayIdentity
 from app.coverage import get_prod_question_set, get_taxonomy_question_set
 from app.domain.enums import RoundStatus
 from app.domain.mastery import difficulty_for_mastery, mastery_band
@@ -65,6 +69,7 @@ from app.persistence.models import (
     StudentAttemptRow,
     StudentRow,
     StudentTopicMasteryRow,
+    StudyParticipantRow,
     TopicRow,
     TrainingSessionRow,
 )
@@ -109,10 +114,11 @@ from app.web.routes.api.schemas import (
     TrainingSessionListResponse,
     TrainingSessionOut,
 )
+from app.web.routes.api.student_access import StudentIdentity, limit_code_runs, student_identity
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["students"])
+router = APIRouter(tags=["students"], dependencies=[Depends(student_identity)])
 
 #: How many recent attempts a progress view carries.
 RECENT_ATTEMPTS = 25
@@ -127,12 +133,27 @@ WEAKNESS_CELLS = 48
 STUDENT_HEADER = "X-Student-Token"
 
 
+def _by_token(
+    session: DbSession, identity: GatewayIdentity | None, token: str
+) -> StudentRow | None:
+    """The token's learner. In header mode only for the gateway user it belongs to; a learner
+    from before ADR-106 belongs to the first user who presents its token."""
+    learner = StudentRepository(session).get_by_resume_token(token)
+    if learner is None or identity is None:
+        return learner
+    if learner.external_id is None:
+        learner.external_id = identity.external_id
+        session.commit()
+    return learner if learner.external_id == identity.external_id else None
+
+
 def _learner(
     session: DbSession,
+    identity: StudentIdentity,
     x_student_token: Annotated[str | None, Header(alias=STUDENT_HEADER)] = None,
 ) -> StudentRow | None:
     """The learner whose token the request carries, or ``None`` for a missing/unknown one."""
-    return StudentRepository(session).get_by_resume_token(x_student_token or "")
+    return _by_token(session, identity, x_student_token or "")
 
 
 #: The learner making a public student-flow request; ``None`` when the token is no one's.
@@ -522,7 +543,9 @@ def class_summary(
 
 
 @router.post("/students", response_model=StudentIdentityOut, status_code=status.HTTP_201_CREATED)
-def create_student(session: DbSession, payload: CreateStudentRequest) -> StudentIdentityOut:
+def create_student(
+    session: DbSession, payload: CreateStudentRequest, identity: StudentIdentity = None
+) -> StudentIdentityOut:
     """Enrol a learner.
 
     Takes a name and a contact email. Names are unique because the picker is by
@@ -533,8 +556,27 @@ def create_student(session: DbSession, payload: CreateStudentRequest) -> Student
     The response carries the learner's ``resume_token``: the browser that
     enrolled them stores it and presents it to ``POST /students/resume`` to come
     back as the same learner instead of colliding on the unique name.
+
+    In header mode a gateway user has one learner here, with their gateway email: enrolling
+    again returns it (ADR-106). Their study learner is separate, so study practice stays clean.
     """
     students = StudentRepository(session)
+    if identity is not None:
+        existing = session.scalar(
+            select(StudentRow)
+            .where(
+                StudentRow.external_id == identity.external_id,
+                StudentRow.id.not_in(
+                    select(StudyParticipantRow.student_id).where(
+                        StudyParticipantRow.student_id.is_not(None)
+                    )
+                ),
+            )
+            .order_by(StudentRow.id)
+            .limit(1)
+        )
+        if existing is not None:
+            return StudentIdentityOut.from_row(existing)
     name = payload.display_name.strip()
     if not name:
         raise DomainRuleError("A student needs a name.")
@@ -543,14 +585,18 @@ def create_student(session: DbSession, payload: CreateStudentRequest) -> Student
             f"A student called {name!r} already exists.",
             detail="Names identify students here, so they have to be distinct.",
         )
-    row = students.add(name, email=str(payload.email).strip())
+    row = students.add(name, email=identity.email if identity else str(payload.email).strip())
+    if identity is not None:
+        row.external_id = identity.external_id
     session.commit()
     logger.info("Enrolled student %s (%s).", row.id, name)
     return StudentIdentityOut.from_row(row)
 
 
 @router.post("/students/resume", response_model=StudentResumeOut)
-def resume_student(session: DbSession, payload: ResumeStudentRequest) -> StudentResumeOut:
+def resume_student(
+    session: DbSession, payload: ResumeStudentRequest, identity: StudentIdentity = None
+) -> StudentResumeOut:
     """Recognise a returning browser by its stored token (ADR-041).
 
     Public, like enrolment: students have no login. An unknown token is a 404 so
@@ -560,7 +606,7 @@ def resume_student(session: DbSession, payload: ResumeStudentRequest) -> Student
     session at a time (see :func:`start_training_session`) and the join screen has
     to be able to send them back to it whichever link they arrive on.
     """
-    student = StudentRepository(session).get_by_resume_token(payload.resume_token)
+    student = _by_token(session, identity, payload.resume_token)
     if student is None:
         raise NotFoundError("That resume token does not match any learner.")
     # Validates that the classroom link points at a real set, even though the
@@ -875,7 +921,11 @@ def _next_or_generate(
     return out
 
 
-@router.post("/attempts/{attempt_id}/answer", response_model=AnsweredOut)
+@router.post(
+    "/attempts/{attempt_id}/answer",
+    response_model=AnsweredOut,
+    dependencies=[Depends(limit_code_runs)],
+)
 def answer_attempt(
     session: DbSession,
     learner: Learner,
@@ -903,7 +953,11 @@ def answer_attempt(
     return out
 
 
-@router.post("/attempts/{attempt_id}/run", response_model=RunCodeOut)
+@router.post(
+    "/attempts/{attempt_id}/run",
+    response_model=RunCodeOut,
+    dependencies=[Depends(limit_code_runs)],
+)
 def run_attempt_code(
     session: DbSession, learner: Learner, attempt_id: int, payload: RunCodeRequest
 ) -> RunCodeOut:

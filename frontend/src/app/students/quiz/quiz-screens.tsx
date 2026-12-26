@@ -25,15 +25,22 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { PromptText } from "@/components/prompt-text";
-import { QuestionBody } from "@/components/question-body";
 import { PythonCodeView } from "@/components/python-code";
+import { EmptyState, QueryError, TableSkeleton } from "@/components/query-state";
+import { QuestionBody } from "@/components/question-body";
 import { QuestionCode } from "@/components/question-code";
 import { promptStimulus } from "@/components/stimulus/as-stimulus";
 import { StudentBrand } from "@/components/student-brand";
-import { EmptyState, QueryError, TableSkeleton } from "@/components/query-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import {
   Sheet,
@@ -54,14 +61,7 @@ import type { Schemas } from "@/lib/api/types";
 import { questionTypeLabel, questionUI, type StudentQuestion } from "@/lib/question-types/registry";
 import { CodeAnswerInput } from "@/lib/question-types/text-answer";
 import { cn } from "@/lib/utils";
-import { isStudyQuiz, studyPhase } from "../study/study-config";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { isStudyQuiz, marksHidden, studyPhase } from "../study/study-config";
 import {
   clearQuizProgress,
   correctCount,
@@ -70,8 +70,8 @@ import {
   type Level,
   type QuizProgress,
   type StoredAnswer,
-  type TopicProgress,
   summarise,
+  type TopicProgress,
   useLevelPreference,
   useLevelProgress,
   useQuizLevel,
@@ -151,6 +151,7 @@ function LevelCard({
   entry,
   href,
   canRetake,
+  showMarks,
   onPick,
 }: {
   level: Level;
@@ -158,6 +159,7 @@ function LevelCard({
   entry: TopicProgress | undefined;
   href: (mode?: string) => Route;
   canRetake: boolean;
+  showMarks: boolean;
   onPick: () => void;
 }) {
   const answered = entry ? Object.keys(entry.answers).length : 0;
@@ -180,21 +182,23 @@ function LevelCard({
       <div className="space-y-2">
         <div className="flex items-baseline justify-between text-sm">
           <span className="text-muted-foreground">{count(total, "question")}</span>
-          {answered ? (
+          {answered && showMarks ? (
             <span className={cn("font-medium", tone.text)}>{percent(correct, answered)}%</span>
           ) : null}
         </div>
         <Progress value={percent(answered, total)} className="h-1.5" />
         <div className="text-muted-foreground text-xs">
           {done
-            ? `Completed · ${correct}/${total} correct`
+            ? showMarks
+              ? `Completed · ${correct}/${total} correct`
+              : "Completed"
             : answered
               ? `${answered} of ${total} answered`
               : "Not started"}
         </div>
       </div>
       <div className="mt-auto flex gap-1.5">
-        {done ? (
+        {done && !showMarks ? null : done ? (
           <>
             <Button asChild size="sm" variant="outline" className="flex-1 rounded-full">
               <Link href={href("review")} onClick={onPick}>
@@ -232,6 +236,7 @@ function LevelDialog({
   levelProgress,
   href,
   canRetake,
+  showMarks,
   onPick,
   onClose,
 }: {
@@ -239,6 +244,7 @@ function LevelDialog({
   levelProgress: Record<Level, QuizProgress>;
   href: (topicId: number, level: Level, mode?: string) => Route;
   canRetake: boolean;
+  showMarks: boolean;
   onPick: (level: Level) => void;
   onClose: () => void;
 }) {
@@ -262,6 +268,7 @@ function LevelDialog({
                   entry={levelProgress[level][topic.id]}
                   href={(mode) => href(topic.id, level, mode)}
                   canRetake={canRetake}
+                  showMarks={showMarks}
                   onPick={() => onPick(level)}
                 />
               ))}
@@ -548,7 +555,7 @@ export function StudentQuizListScreen({ courseId }: { courseId: number }) {
                     {count(quiz.topic_count, "topic")} · {count(quiz.question_count, "question")}
                   </span>
                 </span>
-                <QuizCardProgress quizId={quiz.id} />
+                {marksHidden(courseId, quiz.id) ? null : <QuizCardProgress quizId={quiz.id} />}
                 <ChevronRight className="size-5 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
               </Link>
             </li>
@@ -567,33 +574,41 @@ function ProgressSummary({
   correct,
   answered,
   average,
+  showMarks,
 }: {
   completed: number;
   available: number;
   correct: number;
   answered: number;
   average: number | null;
+  showMarks: boolean;
 }) {
   return (
     <Card className={CARD}>
-      <CardContent className="grid gap-5 py-1 sm:grid-cols-[auto_1fr] sm:items-center">
-        <div className="space-y-0.5 sm:border-border/60 sm:border-r sm:pr-6">
-          <div className="text-muted-foreground text-xs uppercase tracking-[0.14em]">
-            Average score
+      <CardContent
+        className={cn("grid gap-5 py-1 sm:items-center", showMarks && "sm:grid-cols-[auto_1fr]")}
+      >
+        {showMarks ? (
+          <div className="space-y-0.5 sm:border-border/60 sm:border-r sm:pr-6">
+            <div className="text-muted-foreground text-xs uppercase tracking-[0.14em]">
+              Average score
+            </div>
+            <div className="font-heading font-semibold text-4xl tracking-[-0.03em]">
+              {average === null ? "—" : `${average}%`}
+            </div>
           </div>
-          <div className="font-heading font-semibold text-4xl tracking-[-0.03em]">
-            {average === null ? "—" : `${average}%`}
-          </div>
-        </div>
+        ) : null}
         <div className="space-y-2">
           <div className="flex flex-wrap justify-between gap-x-4 gap-y-1 text-sm">
             <span>
               <strong className="font-semibold">{completed}</strong>
               <span className="text-muted-foreground"> of {available} topics completed</span>
             </span>
-            <span className="text-muted-foreground">
-              {correct} of {answered} questions correct
-            </span>
+            {showMarks ? (
+              <span className="text-muted-foreground">
+                {correct} of {answered} questions correct
+              </span>
+            ) : null}
           </div>
           <Progress value={percent(completed, available)} className="h-2" />
         </div>
@@ -607,13 +622,17 @@ function TopicActions({
   hasQuestions,
   href,
   canRetake,
+  showMarks,
 }: {
   entry: TopicProgress | undefined;
   hasQuestions: boolean;
   href: (mode?: string) => Route;
   /** False on a study quiz, where each question is answered once (ADR-091). */
   canRetake: boolean;
+  /** False on the study's pre-test and post-test: there is nothing to review (ADR-106). */
+  showMarks: boolean;
 }) {
+  if (entry?.completed && !showMarks) return null;
   if (!hasQuestions) {
     return (
       <Button size="sm" variant="outline" className="rounded-full px-4" disabled>
@@ -660,8 +679,17 @@ function TopicActions({
   );
 }
 
-function TopicStatus({ entry, questionCount }: { entry?: TopicProgress; questionCount: number }) {
+function TopicStatus({
+  entry,
+  questionCount,
+  showMarks,
+}: {
+  entry?: TopicProgress;
+  questionCount: number;
+  showMarks: boolean;
+}) {
   if (!questionCount) return <>No questions yet</>;
+  if (entry?.completed && !showMarks) return <>Completed</>;
   if (entry?.completed) {
     const correct = correctCount(entry);
     const value = percent(correct, entry.total);
@@ -696,6 +724,7 @@ export function StudentQuizScreen({ courseId, quizId }: { courseId: number; quiz
     return <NotAvailable error={quiz.error ?? { status: 404, code: "", message: "" }} />;
   }
   const data = quiz.data;
+  const showMarks = !marksHidden(courseId, quizId);
   const topics = topicsAtLevel(data.topics, levelled, level);
   const available = topics.filter((topic) => topic.question_count);
   const summary = summarise(
@@ -727,7 +756,7 @@ export function StudentQuizScreen({ courseId, quizId }: { courseId: number; quiz
         ) : null}
       </div>
 
-      <ProgressSummary {...summary} available={available.length} />
+      <ProgressSummary {...summary} available={available.length} showMarks={showMarks} />
 
       {levelled || autoStart || started ? (
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -796,6 +825,7 @@ export function StudentQuizScreen({ courseId, quizId }: { courseId: number; quiz
                       <TopicStatus
                         entry={progress[topic.id]}
                         questionCount={topic.question_count}
+                        showMarks={showMarks}
                       />
                     )}
                   </div>
@@ -806,6 +836,7 @@ export function StudentQuizScreen({ courseId, quizId }: { courseId: number; quiz
                     hasQuestions={levelCount(data.topics[index], preference) > 0}
                     href={(mode) => learnHref(courseId, quizId, topic.id, mode, preference)}
                     canRetake={studyPhase(courseId, quizId) === null}
+                    showMarks={showMarks}
                   />
                 ) : levelled ? (
                   <Button
@@ -823,6 +854,7 @@ export function StudentQuizScreen({ courseId, quizId }: { courseId: number; quiz
                     hasQuestions={topic.question_count > 0}
                     href={(mode) => learnHref(courseId, quizId, topic.id, mode)}
                     canRetake={studyPhase(courseId, quizId) === null}
+                    showMarks={showMarks}
                   />
                 )}
               </li>
@@ -839,6 +871,7 @@ export function StudentQuizScreen({ courseId, quizId }: { courseId: number; quiz
             learnHref(courseId, quizId, topicId, mode, pickedLevel)
           }
           canRetake={studyPhase(courseId, quizId) === null}
+          showMarks={showMarks}
           onPick={setLevel}
           onClose={() => setPicking(null)}
         />
@@ -921,6 +954,16 @@ function Feedback({
       {showExplanation && answer.explanation ? (
         <PromptText text={answer.explanation} className="text-sm leading-6" />
       ) : null}
+    </div>
+  );
+}
+
+/** The pre-test and post-test: the answer is kept, its mark is not shown (ADR-106). */
+function AnswerRecorded() {
+  return (
+    <div className="flex items-center gap-2 rounded-[1.15rem] border border-border/70 bg-white p-4 font-medium text-sm">
+      <CircleCheck className="size-4 text-muted-foreground" />
+      Answer recorded
     </div>
   );
 }
@@ -1015,11 +1058,13 @@ function QuizTrail({
   questions,
   answers,
   current,
+  showMarks,
   onSelect,
 }: {
   questions: QuizQuestionView[];
   answers: Record<string, StoredAnswer>;
   current: number;
+  showMarks: boolean;
   onSelect: (index: number) => void;
 }) {
   if (questions.length < 2 && !answers[questions[0]?.id ?? -1]) return null;
@@ -1027,10 +1072,20 @@ function QuizTrail({
     <ol className="flex flex-wrap gap-1.5 pt-1" aria-label="Questions so far">
       {questions.map((question, index) => {
         const answer = answers[question.id];
-        const state = answer ? (answer.correct ? "correct" : "wrong") : "current";
-        const label = `Q${index + 1} · ${
-          state === "current" ? "in progress" : state === "correct" ? "correct" : "incorrect"
-        }`;
+        const state = !answer
+          ? "current"
+          : !showMarks
+            ? "answered"
+            : answer.correct
+              ? "correct"
+              : "wrong";
+        const stateLabel = {
+          current: "in progress",
+          answered: "answered",
+          correct: "correct",
+          wrong: "incorrect",
+        }[state];
+        const label = `Q${index + 1} · ${stateLabel}`;
         return (
           <li key={question.id}>
             <button
@@ -1044,6 +1099,7 @@ function QuizTrail({
                   "border-emerald-500/30 bg-emerald-50 text-emerald-900 hover:bg-emerald-100",
                 state === "wrong" &&
                   "border-rose-500/30 bg-rose-50 text-rose-900 hover:bg-rose-100",
+                state === "answered" && "border-border bg-muted text-foreground",
                 state === "current" &&
                   (index === current
                     ? "border-foreground/30 border-dashed bg-white text-foreground hover:bg-muted"
@@ -1066,6 +1122,7 @@ function QuizPastSheet({
   questions,
   answers,
   topicName,
+  showMarks,
   onIndexChange,
 }: {
   index: number | null;
@@ -1074,6 +1131,7 @@ function QuizPastSheet({
   questions: QuizQuestionView[];
   answers: Record<string, StoredAnswer>;
   topicName: string;
+  showMarks: boolean;
   onIndexChange: (index: number | null) => void;
 }) {
   const question = index === null ? null : questions[index];
@@ -1117,9 +1175,15 @@ function QuizPastSheet({
           <div className="space-y-5 px-5 py-5">
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="outline">{quizQuestionLabel(question)}</Badge>
-              <Badge variant={answer ? (answer.correct ? "secondary" : "destructive") : "outline"}>
-                {answer ? (answer.correct ? "Correct" : "Incorrect") : "Open"}
-              </Badge>
+              {answer && !showMarks ? (
+                <Badge variant="secondary">Answered</Badge>
+              ) : (
+                <Badge
+                  variant={answer ? (answer.correct ? "secondary" : "destructive") : "outline"}
+                >
+                  {answer ? (answer.correct ? "Correct" : "Incorrect") : "Open"}
+                </Badge>
+              )}
             </div>
             <div className="space-y-2">
               <div className="font-medium text-foreground text-sm">{topicName}</div>
@@ -1132,7 +1196,9 @@ function QuizPastSheet({
               </div>
               {question.code ? <QuestionCode code={question.code} /> : null}
             </div>
-            {answer ? (
+            {answer && !showMarks ? (
+              <AnswerRecorded />
+            ) : answer ? (
               <>
                 <Feedback answer={answer} />
                 <AnswerKey question={question} answer={answer} />
@@ -1181,6 +1247,7 @@ export function StudentQuizLearnScreen({
   // A study quiz is answered once per question: no retake, no retry (ADR-091).
   const phase = studyPhase(courseId, quizId);
   const singleAnswer = phase !== null;
+  const showMarks = !marksHidden(courseId, quizId);
   const [index, setIndex] = useState<number | null>(null);
   // The answer being written, as the type's AnswerInput produces it.
   const [draft, setDraft] = useState("");
@@ -1304,7 +1371,7 @@ export function StudentQuizLearnScreen({
                       answered
                     </span>
                   </div>
-                  {answeredCount ? (
+                  {answeredCount && showMarks ? (
                     <div className="font-heading font-semibold text-4xl text-foreground tracking-[-0.03em]">
                       {percent(correct, answeredCount)}
                       <span className="ml-1 font-medium font-sans text-base text-muted-foreground">
@@ -1322,7 +1389,7 @@ export function StudentQuizLearnScreen({
                         ? `Question ${Math.min(position + 1, total)} of ${total}`
                         : `${answeredCount} of ${total} answered`}
                     </span>
-                    <span>{correct} correct</span>
+                    {showMarks ? <span>{correct} correct</span> : null}
                   </div>
                   <Progress value={percent(answeredCount, total)} className="h-1.5" />
                 </div>
@@ -1330,6 +1397,7 @@ export function StudentQuizLearnScreen({
                   questions={trail}
                   answers={entry?.answers ?? {}}
                   current={answering ? trailLast : -1}
+                  showMarks={showMarks}
                   onSelect={setPastIndex}
                 />
               </div>
@@ -1349,6 +1417,7 @@ export function StudentQuizLearnScreen({
         questions={trail}
         answers={entry?.answers ?? {}}
         topicName={data.topic_name}
+        showMarks={showMarks}
         onIndexChange={setPastIndex}
       />
     </div>
@@ -1369,13 +1438,15 @@ export function StudentQuizLearnScreen({
       <div className="w-full space-y-5 pb-8">
         {header}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span className="text-sm">
-            Your score{" "}
-            <strong className="font-semibold">
-              {correct}/{total}
-            </strong>{" "}
-            <span className="text-muted-foreground">· {percent(correct, total)}%</span>
-          </span>
+          {showMarks ? (
+            <span className="text-sm">
+              Your score{" "}
+              <strong className="font-semibold">
+                {correct}/{total}
+              </strong>{" "}
+              <span className="text-muted-foreground">· {percent(correct, total)}%</span>
+            </span>
+          ) : null}
           {singleAnswer ? null : (
             <RetakeButton
               href={learnHref(courseId, quizId, topicId, "retake", runLevel)}
@@ -1394,7 +1465,9 @@ export function StudentQuizLearnScreen({
               question={question}
               topicName={data.topic_name}
             >
-              {stored ? (
+              {stored && !showMarks ? (
+                <AnswerRecorded />
+              ) : stored ? (
                 <>
                   <AnswerKey question={question} answer={stored} />
                   <Feedback answer={stored} />
@@ -1423,16 +1496,20 @@ export function StudentQuizLearnScreen({
             <CardTitle className="text-2xl">{data.topic_name}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4 px-6 pb-6">
-            <p className="text-muted-foreground text-sm">
-              Your score: {correct} of {total} correct · {percent(correct, total)}%.
-            </p>
+            {showMarks ? (
+              <p className="text-muted-foreground text-sm">
+                Your score: {correct} of {total} correct · {percent(correct, total)}%.
+              </p>
+            ) : null}
             <div className="flex flex-wrap gap-2">
-              <Button asChild className="rounded-full px-5">
-                <Link href={learnHref(courseId, quizId, topicId, "review", runLevel)}>
-                  <Eye />
-                  Review answers
-                </Link>
-              </Button>
+              {showMarks ? (
+                <Button asChild className="rounded-full px-5">
+                  <Link href={learnHref(courseId, quizId, topicId, "review", runLevel)}>
+                    <Eye />
+                    Review answers
+                  </Link>
+                </Button>
+              ) : null}
               {singleAnswer ? null : (
                 <RetakeButton
                   href={learnHref(courseId, quizId, topicId, "retake", runLevel)}
@@ -1461,11 +1538,13 @@ export function StudentQuizLearnScreen({
       quizId,
       questionId: question.id,
       answer: draft,
-      studyPhase: phase,
       secondsOnQuestion: shownAt.current === null ? null : (Date.now() - shownAt.current) / 1000,
     });
     recordAnswer(topicId, total, question.id, {
       ...result,
+      // Withheld on the pre-test and post-test, where no mark is shown (ADR-106).
+      score: result.score ?? 0,
+      correct: result.correct ?? false,
       // An already-answered study question keeps its first answer, which the server returns.
       answer: result.recorded_answer ?? draft,
       attempts: (answer?.attempts ?? (answer ? 1 : 0)) + 1,
@@ -1490,7 +1569,13 @@ export function StudentQuizLearnScreen({
     else setFinished(true);
   }
 
-  const lastLabel = !auto ? "See score" : nextTopic ? `Next topic: ${nextTopic.name}` : "Finish";
+  const lastLabel = !auto
+    ? showMarks
+      ? "See score"
+      : "Finish"
+    : nextTopic
+      ? `Next topic: ${nextTopic.name}`
+      : "Finish";
 
   return (
     <div className="w-full space-y-5 pb-8">
@@ -1505,8 +1590,14 @@ export function StudentQuizLearnScreen({
       >
         {answer && !retrying ? (
           <>
-            <Feedback answer={answer} showExplanation={!retryable || revealed} />
-            {!retryable || revealed ? <AnswerKey question={question} answer={answer} /> : null}
+            {showMarks ? (
+              <>
+                <Feedback answer={answer} showExplanation={!retryable || revealed} />
+                {!retryable || revealed ? <AnswerKey question={question} answer={answer} /> : null}
+              </>
+            ) : (
+              <AnswerRecorded />
+            )}
             <div className="flex flex-wrap justify-end gap-2">
               {retryable && !revealed ? (
                 <>
@@ -1546,7 +1637,9 @@ export function StudentQuizLearnScreen({
             />
             {answerQuestion.isError ? <QueryError error={answerQuestion.error} /> : null}
             <div className="flex flex-col gap-3 rounded-[1.35rem] border border-border/70 bg-white/70 p-4 shadow-[0_18px_38px_-30px_rgb(19_26_28_/_0.26)] backdrop-blur-sm sm:flex-row sm:items-center sm:justify-between">
-              <div className="font-medium text-foreground text-sm">Ready to check?</div>
+              <div className="font-medium text-foreground text-sm">
+                {showMarks ? "Ready to check?" : "Ready to submit?"}
+              </div>
               <Button
                 size="lg"
                 className="min-w-44 rounded-full px-5"
@@ -1554,7 +1647,13 @@ export function StudentQuizLearnScreen({
                 onClick={() => void check()}
               >
                 <ArrowRight />
-                {answerQuestion.isPending ? "Checking…" : "Check answer"}
+                {showMarks
+                  ? answerQuestion.isPending
+                    ? "Checking…"
+                    : "Check answer"
+                  : answerQuestion.isPending
+                    ? "Submitting…"
+                    : "Submit answer"}
               </Button>
             </div>
           </>

@@ -173,15 +173,12 @@ export const useAnswerQuizQuestion = () =>
       quizId,
       questionId,
       answer,
-      studyPhase,
       secondsOnQuestion,
     }: {
       quizId: number;
       questionId: number;
       /** The answer in the form the type's AnswerInput produces (as the adaptive classroom). */
       answer: string;
-      /** A study quiz's step: the backend records the answer for the logged-in participant. */
-      studyPhase?: "pretest" | "posttest" | "practice" | null;
       /** How long the question was on screen; a study answer stores when it was shown from it. */
       secondsOnQuestion?: number | null;
     }) =>
@@ -190,7 +187,6 @@ export const useAnswerQuizQuestion = () =>
           params: { path: { quiz_id: quizId, quiz_question_id: questionId } },
           body: {
             answer,
-            study_phase: studyPhase ?? null,
             seconds_on_question: secondsOnQuestion ?? null,
           },
         }),

@@ -125,7 +125,7 @@ def _identity(request: Request) -> GatewayIdentity:
     return identity
 
 
-def _participant(
+def current_participant(
     session: DbSession, request: Request, course_id: int, atstudy: str | None
 ) -> StudyParticipantRow:
     """The participant this request acts as: by gateway id in header mode, else by cookie."""
@@ -217,7 +217,7 @@ def me(
     session: DbSession, request: Request, course_id: int, atstudy: StudyCookie = None
 ) -> StudyParticipantOut:
     """The logged-in participant; 401 ``study_login_required`` otherwise."""
-    return _out(_participant(session, request, course_id, atstudy))
+    return _out(current_participant(session, request, course_id, atstudy))
 
 
 @router.post(
@@ -266,7 +266,7 @@ def set_step(
     request: Request,
     atstudy: StudyCookie = None,
 ) -> StudyParticipantOut:
-    row = _participant(session, request, course_id, atstudy)
+    row = current_participant(session, request, course_id, atstudy)
     accounts.mark_step(row, step, body.done)
     session.commit()
     return _out(row)
@@ -277,7 +277,7 @@ def learner(
     session: DbSession, request: Request, course_id: int, atstudy: StudyCookie = None
 ) -> StudyLearnerOut:
     """The classroom learner the adaptive arm trains as, enrolled on first call."""
-    row = _participant(session, request, course_id, atstudy)
+    row = current_participant(session, request, course_id, atstudy)
     student = accounts.classroom_learner(session, row)
     session.commit()
     return StudyLearnerOut(student_id=student.id, resume_token=student.resume_token)

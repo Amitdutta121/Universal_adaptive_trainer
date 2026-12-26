@@ -387,4 +387,5 @@ def classroom_learner(session: Session, participant: StudyParticipantRow) -> Stu
         session.add(student)
         session.flush()
         participant.student_id = student.id
+    student.external_id = participant.external_id
     return student

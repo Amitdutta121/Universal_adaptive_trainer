@@ -29,13 +29,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.adaptive import AdaptiveTrainingEngine, ServedQuestion
 from app.adaptive.inventory import is_live_set
 from app.adaptive.selection import difficulty_fallback_order
 from app.adaptive.service import DrawPlan
+from app.config import get_settings
 from app.domain.enums import Difficulty, RoundStatus
 from app.errors import (
     AdaptiveTrainerError,
@@ -62,6 +63,7 @@ from app.persistence.models import (
     CurriculumVersionRow,
     LiveQuestionJobRow,
     QuestionRow,
+    QuestionSetupRow,
     StudentAttemptRow,
     TrainingSessionRow,
 )
@@ -93,6 +95,8 @@ LIVE_JUDGES = False
 #: Each earlier use of a chunk for this student and subtopic multiplies its weight by
 #: ``exp(-LIVE_CHUNK_REUSE_DECAY)`` (1.0 -> x0.37 per use), so repeats fade without vanishing.
 LIVE_CHUNK_REUSE_DECAY = 1.0
+#: The window the daily caps count over.
+CAP_WINDOW = timedelta(hours=24)
 
 
 @dataclass(frozen=True)
@@ -291,7 +295,44 @@ def _start_job(
     existing = jobs.active(run.id)
     if existing is not None:
         return existing
+    if _daily_cap_reached(session, run, target.setup_id):
+        return None
     return _create_job(session, run, target)
+
+
+def _daily_cap_reached(session: Session, run: TrainingSessionRow, setup_id: int) -> bool:
+    """Whether this student or this course has had its live questions for the day (ADR-106)."""
+    settings = get_settings()
+    recent = (
+        select(func.count())
+        .select_from(LiveQuestionJobRow)
+        .where(LiveQuestionJobRow.created_at >= datetime.now(UTC) - CAP_WINDOW)
+    )
+    by_student = session.scalar(
+        recent.join(
+            TrainingSessionRow, LiveQuestionJobRow.training_session_id == TrainingSessionRow.id
+        ).where(TrainingSessionRow.student_id == run.student_id)
+    )
+    if (by_student or 0) >= settings.questions_live_daily_cap_per_student:
+        logger.warning("Session %s: student's daily live question cap reached.", run.id)
+        return True
+    course_id = (
+        select(CurriculumVersionRow.course_id)
+        .join(QuestionSetupRow, QuestionSetupRow.curriculum_version_id == CurriculumVersionRow.id)
+        .where(QuestionSetupRow.id == setup_id)
+        .scalar_subquery()
+    )
+    by_course = session.scalar(
+        recent.join(QuestionSetupRow, LiveQuestionJobRow.setup_id == QuestionSetupRow.id)
+        .join(
+            CurriculumVersionRow, QuestionSetupRow.curriculum_version_id == CurriculumVersionRow.id
+        )
+        .where(CurriculumVersionRow.course_id.is_not_distinct_from(course_id))
+    )
+    if (by_course or 0) >= settings.questions_live_daily_cap_per_course:
+        logger.warning("Session %s: course's daily live question cap reached.", run.id)
+        return True
+    return False
 
 
 def prepare_next(session: Session, training_session_id: int) -> LiveQuestionJobRow | None:

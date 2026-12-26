@@ -23,6 +23,7 @@ from app.persistence.models import (
     TutorialBlockRow,
     TutorialBlockViewRow,
 )
+from app.study.quizzes import STUDY_QUIZZES
 from app.tutorials.schema import GuidanceLevel, TutorialRenderer
 from tests.conftest import _TEST_USER
 from tests.test_quizzes import _create, _headers, _question, course  # noqa: F401 (fixture)
@@ -54,6 +55,22 @@ def quiz(client: TestClient, course: dict) -> dict:  # noqa: F811
     return {"id": created["id"], "questions": [q["id"] for q in served["questions"]]}
 
 
+@pytest.fixture
+def study_quiz(monkeypatch: pytest.MonkeyPatch, course: dict, quiz: dict):  # noqa: F811
+    """Make ``quiz`` a step of the course's study: ``study_quiz("pretest")``."""
+
+    def set_phase(phase: str) -> None:
+        monkeypatch.setitem(STUDY_QUIZZES, course["id"], {quiz["id"]: phase})
+
+    return set_phase
+
+
+def _finish_steps(client: TestClient, course_id: int, *steps: str) -> None:
+    for step in steps:
+        done = client.put(f"/api/study/{course_id}/steps/{step}", json={"done": True})
+        assert done.status_code == 200, done.text
+
+
 def _signup(client: TestClient, course_id: int, username: str = "ada_l") -> dict:
     response = client.post(
         f"/api/study/{course_id}/signup",
@@ -63,13 +80,10 @@ def _signup(client: TestClient, course_id: int, username: str = "ada_l") -> dict
     return response.json()
 
 
-def _answer(client: TestClient, quiz: dict, index: int, answer: str, phase: str | None):
-    body: dict = {"answer": answer}
-    if phase:
-        body["study_phase"] = phase
+def _answer(client: TestClient, quiz: dict, index: int, answer: str):
     return client.post(
         f"/api/student-quizzes/{quiz['id']}/questions/{quiz['questions'][index]}/answer",
-        json=body,
+        json={"answer": answer},
     )
 
 
@@ -85,15 +99,18 @@ def test_each_study_question_is_answered_once(
     client: TestClient,
     course: dict,  # noqa: F811
     quiz: dict,
+    study_quiz,
 ) -> None:
+    study_quiz("pretest")
     participant = _signup(client, course["id"])
-    first = _answer(client, quiz, 0, "0", "pretest").json()
-    assert first["correct"] is False and first["already_answered"] is False
+    _finish_steps(client, course["id"], "consent", "demographics")
+    first = _answer(client, quiz, 0, "0").json()
+    assert first["correct"] is None and first["already_answered"] is False
     # A second answer is not stored: the first one stands and comes back with its mark.
-    again = _answer(client, quiz, 0, "1", "pretest").json()
+    again = _answer(client, quiz, 0, "1").json()
     assert again["already_answered"] is True
-    assert again["recorded_answer"] == "0" and again["correct"] is False
-    _answer(client, quiz, 1, "1", "pretest")
+    assert again["recorded_answer"] == "0" and again["correct"] is None
+    _answer(client, quiz, 1, "1")
 
     rows = _export(client, course["id"], "responses")
     assert [(r["quiz_question_id"], r["answer"], r["correct"]) for r in rows] == [
@@ -116,14 +133,17 @@ def test_a_study_answer_records_when_the_question_was_shown(
     client: TestClient,
     course: dict,  # noqa: F811
     quiz: dict,
+    study_quiz,
 ) -> None:
+    study_quiz("practice")
     _signup(client, course["id"])
-    body = {"answer": "1", "study_phase": "practice", "seconds_on_question": 12.5}
+    _finish_steps(client, course["id"], "consent", "demographics", "pretest")
+    body = {"answer": "1", "seconds_on_question": 12.5}
     client.post(
         f"/api/student-quizzes/{quiz['id']}/questions/{quiz['questions'][0]}/answer", json=body
     )
     # A page that does not report the time leaves it blank rather than guessing.
-    _answer(client, quiz, 1, "1", "practice")
+    _answer(client, quiz, 1, "1")
 
     timed, untimed = _export(client, course["id"], "responses")
     assert timed["shown_at"].endswith("+00:00")
@@ -184,12 +204,14 @@ def test_a_study_answer_needs_a_study_login(
     client: TestClient,
     course: dict,  # noqa: F811
     quiz: dict,
+    study_quiz,
 ) -> None:
-    refused = _answer(client, quiz, 0, "1", "posttest")
+    # The plain quiz link stays anonymous and records nothing.
+    assert _answer(client, quiz, 0, "1").status_code == 200
+    study_quiz("posttest")
+    refused = _answer(client, quiz, 0, "1")
     assert refused.status_code == 401
     assert refused.json()["error"]["code"] == "study_login_required"
-    # The plain quiz link stays anonymous and records nothing.
-    assert _answer(client, quiz, 0, "1", None).status_code == 200
     _signup(client, course["id"])
     assert _export(client, course["id"], "responses") == []
 

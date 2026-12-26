@@ -218,19 +218,20 @@ class QuizAnswerRequest(BaseModel):
     """The student's answer in the form the adaptive classroom submits it for the type."""
 
     answer: str = Field(max_length=20_000)
-    #: Set when the quiz is a step of the learning study (ADR-091): the answer is then recorded
-    #: for the logged-in participant, and refused when nobody is logged in to the study.
-    study_phase: Literal["pretest", "posttest", "practice"] | None = None
     #: How long the question was on screen before this answer, as the page measured it. A study
     #: answer stores the moment it was shown from this, for time-per-question analysis.
     seconds_on_question: float | None = Field(default=None, ge=0, le=86_400)
 
 
 class QuizAnswerOut(BaseModel):
-    """The mark, by the type's own grader, and everything needed to review the answer."""
+    """The mark, by the type's own grader, and everything needed to review the answer.
 
-    score: float
-    correct: bool
+    A study pre-test or post-test answer comes back unmarked (:meth:`withheld`, ADR-106).
+    """
+
+    #: ``None`` when the mark is withheld.
+    score: float | None
+    correct: bool | None
     passed_tests: int | None = None
     total_tests: int | None = None
     #: The grader's own feedback (failing tests, a format problem), when it has any.
@@ -243,3 +244,14 @@ class QuizAnswerOut(BaseModel):
     #: that first answer, which stands, and ``recorded_answer`` is what they submitted then.
     already_answered: bool = False
     recorded_answer: str | None = None
+
+    def withheld(self) -> QuizAnswerOut:
+        """This response without the mark, the feedback or the answer key."""
+        return QuizAnswerOut(
+            score=None,
+            correct=None,
+            explanation="",
+            content={},
+            already_answered=self.already_answered,
+            recorded_answer=self.recorded_answer,
+        )

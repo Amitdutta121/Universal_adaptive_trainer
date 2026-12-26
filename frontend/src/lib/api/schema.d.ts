@@ -2272,6 +2272,9 @@ export interface paths {
          *     The response carries the learner's ``resume_token``: the browser that
          *     enrolled them stores it and presents it to ``POST /students/resume`` to come
          *     back as the same learner instead of colliding on the unique name.
+         *
+         *     In header mode a gateway user has one learner here, with their gateway email: enrolling
+         *     again returns it (ADR-106). Their study learner is separate, so study practice stays clean.
          */
         post: operations["create_student_api_students_post"];
         delete?: never;
@@ -2867,7 +2870,8 @@ export interface paths {
         put?: never;
         /**
          * Answer Question
-         * @description Mark one answer. A study quiz's answer is also recorded for the participant (ADR-091).
+         * @description Mark one answer. A study quiz's answer is always recorded for the participant (ADR-091);
+         *     on the pre-test and post-test the mark is stored but not shown (ADR-106).
          */
         post: operations["answer_question_api_student_quizzes__quiz_id__questions__quiz_question_id__answer_post"];
         delete?: never;
@@ -6267,12 +6271,14 @@ export interface components {
         /**
          * QuizAnswerOut
          * @description The mark, by the type's own grader, and everything needed to review the answer.
+         *
+         *     A study pre-test or post-test answer comes back unmarked (:meth:`withheld`, ADR-106).
          */
         QuizAnswerOut: {
             /** Score */
-            score: number;
+            score: number | null;
             /** Correct */
-            correct: boolean;
+            correct: boolean | null;
             /** Passed Tests */
             passed_tests?: number | null;
             /** Total Tests */
@@ -6300,8 +6306,6 @@ export interface components {
         QuizAnswerRequest: {
             /** Answer */
             answer: string;
-            /** Study Phase */
-            study_phase?: ("pretest" | "posttest" | "practice") | null;
             /** Seconds On Question */
             seconds_on_question?: number | null;
         };
@@ -13520,7 +13524,9 @@ export interface operations {
                 quiz_id: number;
                 topic_id: number;
             };
-            cookie?: never;
+            cookie?: {
+                atstudy?: string | null;
+            };
         };
         requestBody?: never;
         responses: {
@@ -13590,7 +13596,9 @@ export interface operations {
                 quiz_id: number;
                 quiz_question_id: number;
             };
-            cookie?: never;
+            cookie?: {
+                atstudy?: string | null;
+            };
         };
         requestBody: {
             content: {

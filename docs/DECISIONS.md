@@ -3766,3 +3766,29 @@ changes, header logins stop (headers stripped) rather than open up; the address 
 confirming with the gateway's admin (Zach). The backend port must not be reachable except
 through Caddy. Logout goes to `GATEWAY_LOGOUT_URL`, unset for now. TODO(real): gateway logout
 fails with Keycloak 400 "missing id_token_hint"; the logout buttons stay hidden until it works.
+
+## ADR-106 — The server guards study quizzes and student spend
+
+**Status:** accepted. Amends ADR-084 (the quiz link is anonymous), ADR-091 (the page says which
+study step an answer belongs to), and ADR-041/ADR-060 (students are anonymous token holders).
+
+**Context.** A security audit found that anyone who could reach the server could read the pre-test
+and post-test, get their answer key by leaving `study_phase` out of the request, enrol invented
+learners, and start paid live questions. In header mode study answers were also refused, because
+the answer route still read the `atstudy` cookie.
+
+**Decision.** `app/study/quizzes.py` says which quizzes are study steps. Their questions are
+served, marked and run only for a participant (gateway id or `atstudy` cookie, by mode) who has
+finished the earlier steps, and every answer is recorded; the request no longer carries the step.
+Pre-test and post-test answers are marked and stored, but the response carries no mark, feedback or
+answer key, so participants cannot pass answers on; static practice keeps its feedback.
+In header mode every student route needs the gateway identity. A classroom learner carries that
+user's `external_id` (migration 0048): enrolling again returns the same learner, and a resume token
+works only for its owner. Live questions are capped per student and per course over 24 hours, and
+code runs plus submitted answers per user per minute.
+
+**Consequences.** Password mode stays anonymous outside study quizzes, for local development. The
+quiz ids live in two places, `app/study/quizzes.py` and `study-config.ts`; a test compares them.
+Steps are still self-reported, so the order check stops early viewing by link, not a participant
+who calls the API to mark steps done.
+The run limit is per backend process (production runs one).

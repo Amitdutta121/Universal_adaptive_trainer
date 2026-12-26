@@ -416,3 +416,26 @@ def test_the_answer_route_queues_the_prefetch(session, monkeypatch):
     )
 
     assert submitted == [(live.prefetch_next, (bank.run.id,))]
+
+
+@pytest.mark.parametrize(
+    "cap", ["questions_live_daily_cap_per_student", "questions_live_daily_cap_per_course"]
+)
+def test_the_daily_cap_stops_live_jobs_and_serves_the_repeat(session, monkeypatch, cap):
+    bank, _ = _live(session, monkeypatch)
+    _answer_everything(session, bank.run.id)
+    monkeypatch.setattr(live.get_settings(), cap, 1)
+    first = live.next_for_session(session, bank.run.id)
+    assert isinstance(first, LiveQuestionJobRow)
+    first.status, first.finished_at = RoundStatus.FAILED, datetime.now(UTC)
+    session.commit()
+
+    # Even a forced retry pays for nothing more today: the bank's repeat is served.
+    capped = live.next_for_session(session, bank.run.id, force=True)
+    assert not isinstance(capped, LiveQuestionJobRow)
+    session.rollback()
+
+    # Yesterday's jobs do not count.
+    first.created_at = datetime.now(UTC) - timedelta(hours=25)
+    session.commit()
+    assert isinstance(live.next_for_session(session, bank.run.id, force=True), LiveQuestionJobRow)

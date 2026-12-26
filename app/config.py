@@ -202,6 +202,14 @@ class Settings(BaseSettings):
     #: the bank already holds.
     tutorials_live_daily_cap: int = Field(default=50, ge=0)
 
+    # -- Student spend limits (ADR-106) ---------------------------------------
+    #: Live questions written per 24 hours, for one student and for one course; past either,
+    #: students get only what the bank already holds.
+    questions_live_daily_cap_per_student: int = Field(default=100, ge=0)
+    questions_live_daily_cap_per_course: int = Field(default=1000, ge=0)
+    #: Header mode: code runs plus submitted answers one student may make per minute.
+    student_runs_per_minute: int = Field(default=30, gt=0)
+
     #: Disagreements naming one judge before its prompt may be rewritten.
     #: Rewriting on a single case was measured to produce a rule about that one
     #: question ("do not report technically_incorrect if swapping logic in an

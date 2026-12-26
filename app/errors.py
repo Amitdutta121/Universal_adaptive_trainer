@@ -65,6 +65,13 @@ class NotFoundError(AdaptiveTrainerError):
     code = "not_found"
 
 
+class RateLimitedError(AdaptiveTrainerError):
+    """One student ran code or submitted answers too often (ADR-106)."""
+
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    code = "rate_limited"
+
+
 class DomainRuleError(AdaptiveTrainerError):
     """A domain invariant was violated (bad score range, unapproved curriculum, ...)."""
 

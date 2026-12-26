@@ -87,6 +87,12 @@ export function studyPhase(courseId: number, quizId: number): StudyPhase | null 
   return null;
 }
 
+/** The pre-test and post-test measure learning: the server marks them but never shows the mark. */
+export function marksHidden(courseId: number, quizId: number): boolean {
+  const phase = studyPhase(courseId, quizId);
+  return phase === "pretest" || phase === "posttest";
+}
+
 /** True when the quiz is one of the course study's quizzes, so its page links back to the study. */
 export function isStudyQuiz(courseId: number, quizId: number): boolean {
   const study = studyFor(courseId);

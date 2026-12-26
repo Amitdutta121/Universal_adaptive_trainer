@@ -128,33 +128,40 @@ describe("StudentQuizScreen", () => {
     );
   });
 
-  it("answers a study quiz once: sends its phase and offers no retake (ADR-091)", async () => {
+  it("answers a study pre-test once, with no mark, review or retake (ADR-091, ADR-106)", async () => {
     // Course 27's quiz 10 is the study pre-test (`study-config.ts`).
     answer.mockResolvedValue({
-      score: 0,
-      correct: false,
-      explanation: "Stops before 3.",
-      content: { options: ["1 2 3", "0 1 2"], correct_option_index: 1 },
+      score: null,
+      correct: null,
+      explanation: "",
+      content: {},
       already_answered: true,
       recorded_answer: "1",
     });
     render(<StudentQuizLearnScreen courseId={27} quizId={10} topicId={1} />);
     fireEvent.click(await screen.findByText("0 1 2"));
-    fireEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    await waitFor(() => expect(screen.getByText("Stops before 3.")).toBeInTheDocument());
-    expect(answer).toHaveBeenCalledWith(expect.objectContaining({ studyPhase: "pretest" }));
+    fireEvent.click(screen.getByRole("button", { name: /Submit answer/ }));
+    expect(await screen.findByText("Answer recorded")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/correct|Not quite/i);
     // The first answer stands: the browser records the server's, not the one just typed.
     const stored = JSON.parse(window.localStorage.getItem("quiz-progress:v3:10") ?? "{}");
     expect(stored[1].answers[10].answer).toBe("1");
 
     fireEvent.click(screen.getByRole("button", { name: /Next question/ }));
-    answer.mockResolvedValue({ score: 100, correct: true, explanation: "4", content: {} });
+    answer.mockResolvedValue({
+      score: null,
+      correct: null,
+      explanation: "",
+      content: {},
+    });
     fireEvent.change(await screen.findByRole("textbox", { name: /answer/i }), {
       target: { value: "4" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Check answer/ }));
-    fireEvent.click(await screen.findByRole("button", { name: /See score/ }));
-    expect(await screen.findByRole("link", { name: /Review answers/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Submit answer/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Finish/ }));
+    expect(await screen.findByText("Topic complete")).toBeInTheDocument();
+    expect(screen.queryByText(/Your score/)).toBeNull();
+    expect(screen.queryByRole("link", { name: /Review answers/ })).toBeNull();
     expect(screen.queryByRole("link", { name: /Retake/ })).toBeNull();
   });
 });
@@ -162,7 +169,13 @@ describe("StudentQuizScreen", () => {
 describe("auto mode", () => {
   function withThirdTopic() {
     const data = quiz.data as { topics: Record<string, unknown>[] };
-    data.topics.push({ id: 3, name: "Strings", description: null, question_count: 1, subtopics: [] });
+    data.topics.push({
+      id: 3,
+      name: "Strings",
+      description: null,
+      question_count: 1,
+      subtopics: [],
+    });
   }
 
   it("starts at the first unfinished topic from the quiz page", () => {
@@ -227,7 +240,6 @@ describe("StudentQuizLearnScreen", () => {
       quizId: 1,
       questionId: 10,
       answer: "0",
-      studyPhase: null,
       secondsOnQuestion: expect.any(Number),
     });
     expect(screen.getByText("Not quite")).toBeInTheDocument();
@@ -256,15 +268,12 @@ describe("StudentQuizLearnScreen", () => {
       quizId: 1,
       questionId: 11,
       answer: "4",
-      studyPhase: null,
       secondsOnQuestion: expect.any(Number),
     });
     expect(screen.getByText("Expected output")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /See score/ }));
     expect(screen.getByText("Your score: 1 of 2 correct · 50%.")).toBeInTheDocument();
-    expect(JSON.parse(window.localStorage.getItem(PROGRESS_KEY) ?? "{}")["1"].completed).toBe(
-      true,
-    );
+    expect(JSON.parse(window.localStorage.getItem(PROGRESS_KEY) ?? "{}")["1"].completed).toBe(true);
   });
 
   it("lets a wrong code-completion answer be retried, holding the solution back", async () => {
@@ -311,7 +320,6 @@ describe("StudentQuizLearnScreen", () => {
       quizId: 1,
       questionId: 12,
       answer: "x = 4\nprint(x + 1)",
-      studyPhase: null,
       secondsOnQuestion: expect.any(Number),
     });
     expect(screen.getByText("· attempt 2")).toBeInTheDocument();

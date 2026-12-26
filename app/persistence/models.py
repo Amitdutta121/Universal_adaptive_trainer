@@ -1813,6 +1813,9 @@ class StudentRow(TimestampMixin, Base):
     resume_token: Mapped[str] = mapped_column(
         String(43), unique=True, index=True, default=_new_resume_token
     )
+    #: Header mode: the gateway user this learner belongs to (ADR-106). Not unique: a user's
+    #: study learner is separate from their ordinary classroom one.
+    external_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, index=True, default=None)
 
 
 class StudentTopicMasteryRow(Base):
