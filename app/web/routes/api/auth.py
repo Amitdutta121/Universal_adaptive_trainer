@@ -76,7 +76,8 @@ class AuthModeOut(BaseModel):
 def read_auth_mode() -> AuthModeOut:
     """Public, both modes: how the frontend should authenticate."""
     settings = get_settings()
-    # TODO(real): gateway logout fails with Keycloak 400 missing id_token_hint (waiting on Zach).
+    # TODO(real): gateway logout fails with Keycloak 400 missing id_token_hint
+    # (waiting on the gateway admin).
     return AuthModeOut(mode=settings.auth_mode, logout_url=settings.gateway_logout_url)
 
 

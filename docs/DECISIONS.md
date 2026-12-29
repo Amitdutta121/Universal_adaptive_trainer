@@ -3763,7 +3763,7 @@ connects from.
 
 **Consequences.** The trust boundary is Caddy's peer-IP check: if the gateway's egress address
 changes, header logins stop (headers stripped) rather than open up; the address still needs
-confirming with the gateway's admin (Zach). The backend port must not be reachable except
+confirming with the gateway's admin. The backend port must not be reachable except
 through Caddy. Logout goes to `GATEWAY_LOGOUT_URL`, unset for now. TODO(real): gateway logout
 fails with Keycloak 400 "missing id_token_hint"; the logout buttons stay hidden until it works.
 

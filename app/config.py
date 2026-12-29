@@ -264,7 +264,7 @@ class Settings(BaseSettings):
     auth_mode: Literal["password", "header"] = "password"
     #: Where the logout buttons send the browser in header mode; unset hides them.
     #: TODO(real): gateway logout currently fails with Keycloak 400 missing id_token_hint;
-    #: waiting on Zach.
+    #: waiting on the gateway admin.
     gateway_logout_url: str | None = None
 
     # -- Account email (app/auth/email.py, ADR-061) ---------------------------
