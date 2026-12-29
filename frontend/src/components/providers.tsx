@@ -40,7 +40,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const forcedTheme = isStudentPath(usePathname()) ? "light" : undefined;
 
   return (
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem forcedTheme={forcedTheme}>
+    <ThemeProvider attribute="class" defaultTheme="light" enableSystem forcedTheme={forcedTheme}>
       <QueryClientProvider client={queryClient}>
         <NuqsAdapter>
           <TooltipProvider delayDuration={200}>{children}</TooltipProvider>

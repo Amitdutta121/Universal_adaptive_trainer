@@ -1,5 +1,10 @@
-import { render } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import {
+  ReviewQuestionContent,
+  ReviewQuestionSurface,
+} from "@/app/courses/[courseId]/review/components/review-question-content";
 import type { QuestionDetail } from "@/lib/api/types";
 import { equationResponse } from "./equation-response";
 import { numericResponse } from "./numeric-response";
@@ -111,10 +116,38 @@ describe("QUESTION_TYPE_UI", () => {
     },
   );
 
-  it.each(SEVEN)("%s renders its instructor review", (type) => {
-    const { AuthoringReview } = built(type);
-    const { container } = render(<AuthoringReview {...authoringProps(type)} />);
+  it.each(SEVEN)("%s renders its instructor review page", (type) => {
+    const { container } = render(<ReviewQuestionContent {...authoringProps(type)} />);
     expect(container.firstChild).not.toBeNull();
+  });
+
+  // The review page's answer key is the student's own view, so a professor never approves
+  // a rendering students do not get. Holds for every type by construction; this guards it.
+  it.each(SEVEN)("%s shows the professor the answer key exactly as the student sees it", (type) => {
+    const { ReviewContent } = built(type);
+    const student = render(<ReviewContent content={CONTENT[type]} />).container.innerHTML;
+    cleanup();
+    render(<ReviewQuestionContent {...authoringProps(type)} />);
+    const key = screen.getByTestId("answer-key").querySelector("[data-answer-key]");
+    expect(key?.innerHTML).toBe(student);
+  });
+
+  // Mirrors the backend types' `shows_code` (app/question_types): coding hides its code.
+  it.each(SEVEN)("%s shows the student's code under the review page's question", (type) => {
+    const showsCode = ["output_prediction", "code_completion", "debugging"].includes(type);
+    expect(Boolean(built(type).showsCode)).toBe(showsCode);
+    const props = authoringProps(type);
+    const detail = {
+      ...props.detail,
+      taxonomy: { topic: "T", subtopics: [] },
+      content: { ...props.detail.content, code: "x = 1" },
+    };
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ReviewQuestionSurface {...props} detail={detail as unknown as QuestionDetail} />
+      </QueryClientProvider>,
+    );
+    expect(screen.queryByTestId("question-code") !== null).toBe(showsCode);
   });
 
   it("keeps the shipped answer labels", () => {

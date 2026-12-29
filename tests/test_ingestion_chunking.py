@@ -96,6 +96,83 @@ def test_every_chunk_has_a_page_range_and_a_heading_path() -> None:
     assert "for loop" in parsed.chunks[0].text
 
 
+def _styled_pdf(*pages: list[tuple[str, float]], toc: list[list]) -> bytes:
+    """One page per argument, each a list of (text, font size) blocks, top to bottom."""
+    doc = pymupdf.open()
+    for blocks in pages:
+        page = doc.new_page()
+        for slot, (text, size) in enumerate(blocks):
+            top = 40 + slot * 60
+            page.insert_textbox(pymupdf.Rect(40, top, 560, top + 55), text, fontsize=size)
+    doc.set_toc(toc)
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+def _paths(data: bytes) -> list[tuple[tuple[str, ...], str]]:
+    parsed = parse_book(
+        data, filename="b.pdf", source_format=SourceFormat.BOOK_PDF, parser=PARSER_PAGES
+    )
+    return [(chunk.heading_path, chunk.text) for chunk in parsed.chunks]
+
+
+def test_a_section_that_starts_mid_page_owns_only_what_follows_its_heading() -> None:
+    data = _styled_pdf(
+        [("5.3 Tuples", 14), ("Tuples are immutable.", 9)],
+        [("A tuple can be unpacked.", 9), ("5.4 Sets", 14), ("A set has no duplicates.", 9)],
+        toc=[[1, "Tuples", 1], [1, "Sets", 2]],
+    )
+    chunks = _paths(data)
+    assert [path for path, _ in chunks] == [("Tuples",), ("Tuples",), ("Sets",)]
+    assert "unpacked" in chunks[1][1] and "Sets" not in chunks[1][1]
+    assert chunks[2][1].startswith("5.4 Sets")
+
+
+def test_an_outline_pointing_every_entry_at_page_one_is_placed_by_its_headings() -> None:
+    data = _styled_pdf(
+        [("Book", 9), ("Contents: Basics, Loops", 9)],
+        [("Running header", 9), ("Basics", 14), ("Variables hold values.", 9)],
+        [("Running header", 9), ("Loops", 14), ("A loop repeats.", 9)],
+        toc=[[1, "Basics", 1], [1, "Loops", 1]],
+    )
+    by_text = {text.split()[-1]: path for path, text in _paths(data)}
+    assert by_text["values."] == ("Basics",)
+    assert by_text["repeats."] == ("Loops",)
+
+
+def test_a_repeated_title_is_not_taken_from_a_later_chapter() -> None:
+    # Chapter 1's "Introduction" is not styled as a heading; chapter 2's, pages later, is.
+    filler = [[("Body text.", 9)] for _ in range(4)]
+    data = _styled_pdf(
+        [("Lists", 14), ("Introduction", 9), ("Lists hold items.", 9)],
+        *filler,
+        [("Dictionaries", 14), ("Introduction", 14), ("Keys map to values.", 9)],
+        toc=[
+            [1, "Lists", 1],
+            [2, "Introduction", 1],
+            [1, "Dictionaries", 6],
+            [2, "Introduction", 6],
+        ],
+    )
+    paths = {text.split()[-1]: path for path, text in _paths(data)}
+    assert paths["items."] == ("Lists", "Introduction")
+    assert paths["values."] == ("Dictionaries", "Introduction")
+
+
+def test_a_body_size_running_header_is_not_taken_for_a_heading() -> None:
+    # The second page is all small code, so per page its 9pt header would look large.
+    data = _styled_pdf(
+        [("Basics", 14), ("Prose in the body size.", 9), ("More prose here.", 9)],
+        [("Loops", 9), ("x = 1", 6), ("y = 2", 6), ("z = 3", 6)],
+        [("Loops", 14), ("A loop repeats.", 9)],
+        toc=[[1, "Basics", 1], [1, "Loops", 3]],
+    )
+    paths = {text.split()[-1]: path for path, text in _paths(data)}
+    assert paths["3"] == ("Basics",)
+    assert paths["repeats."] == ("Loops",)
+
+
 def test_a_long_page_is_split_at_paragraphs() -> None:
     paragraph = "word " * 100
     data = _pdf("|".join([paragraph] * 5))

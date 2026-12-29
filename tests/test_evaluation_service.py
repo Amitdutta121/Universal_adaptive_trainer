@@ -238,3 +238,17 @@ def test_two_enabled_metrics_determine_gate(session, settings, monkeypatch, fail
     assert {m.metric for m in result.metrics} == {JudgeMetricId.DIFFICULTY, JudgeMetricId.SUBTOPIC}
     assert result.status is PedagogicalEvalStatus.COMPLETED
     assert result.gate is (JudgeGate.NEEDS_REVIEW if failing else JudgeGate.APPROVED)
+
+
+def test_judges_read_a_blueprint_stimulus_as_text_given_once() -> None:
+    from app.evaluation.prompts import judge_stimulus_fields
+
+    stimulus = {"kind": "table", "columns": ["a", "b"], "rows": [["1", "2"]], "alt": "One row."}
+    content = {"stimulus": stimulus, "options": ["1", "2"], "correct_option_index": 0}
+
+    fields = judge_stimulus_fields(content)
+
+    assert fields["content"] == {"options": ["1", "2"], "correct_option_index": 0}
+    assert fields["stimulus"] == "Table\nAlt text: One row.\n| a | b |\n|---|---|\n| 1 | 2 |"
+    assert "figure" not in fields
+    assert judge_stimulus_fields({"options": ["x"]}) == {}

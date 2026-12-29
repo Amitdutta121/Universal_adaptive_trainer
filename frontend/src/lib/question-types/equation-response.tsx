@@ -1,8 +1,6 @@
 "use client";
 
 import {
-  CodeBlock,
-  MissingField,
   ReviewChip,
   statusTone,
 } from "@/app/courses/[courseId]/review/components/review-primitives";
@@ -11,7 +9,7 @@ import {
   presentStringArray,
   presentText,
 } from "@/app/courses/[courseId]/review/review-utils";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import type {
   AnswerInputProps,
@@ -20,7 +18,6 @@ import type {
   QuestionTypeUI,
   ReviewContentProps,
 } from "./registry";
-import { ExplanationPanel } from "./review-panels";
 
 const ANSWER_LABEL = "Your answer";
 
@@ -113,64 +110,37 @@ function EquationReview({ content, submittedAnswer }: ReviewContentProps) {
   );
 }
 
+// The key and its variables are the student view above; this adds what marking accepts.
 function EquationAuthoringReview({ detail }: AuthoringReviewProps) {
-  const checks = detail.validation_checks;
-  const { expected, variables, equation, functions } = answerKey(detail.content ?? {});
-  const notInPrompt = checkByName(checks, "equation_answer_not_in_prompt");
+  const { equation, functions } = answerKey(detail.content ?? {});
+  const notInPrompt = checkByName(detail.validation_checks, "equation_answer_not_in_prompt");
   return (
-    <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
-      <Card className="review-panel border">
-        <CardHeader>
-          <CardTitle>Expected answer</CardTitle>
-          <CardDescription>
-            {equation
-              ? "An equation; any nonzero multiple of it is marked correct."
-              : "An expression; any equivalent form is marked correct."}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {expected ? (
-            <CodeBlock>{expected}</CodeBlock>
-          ) : (
-            <MissingField label="Expected answer is missing." />
-          )}
+    <Card size="sm" className="review-panel border">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          Marking
           {notInPrompt ? (
             <ReviewChip tone={statusTone(notInPrompt.passed)}>
               {notInPrompt.passed ? "not stated in the prompt" : "stated in the prompt"}
             </ReviewChip>
           ) : null}
-        </CardContent>
-      </Card>
-      <div className="space-y-4">
-        <Card className="review-panel border">
-          <CardHeader>
-            <CardTitle>Variables</CardTitle>
-            <CardDescription>The only symbols a student's answer may use.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {variables.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
-                {variables.map((name) => (
-                  <ReviewChip key={name} tone="accent" className="font-mono">
-                    {name}
-                  </ReviewChip>
-                ))}
-              </div>
-            ) : (
-              <MissingField label="No variables: the answer is a number." />
-            )}
-            <p className="text-[var(--review-muted)] text-xs">
-              {functions === null
-                ? "All supported functions are allowed."
-                : functions.length > 0
-                  ? `Functions allowed: ${functions.join(", ")}.`
-                  : "No functions are allowed."}
-            </p>
-          </CardContent>
-        </Card>
-        <ExplanationPanel detail={detail} />
-      </div>
-    </div>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-1 text-[13px] text-[var(--review-foreground-2)]">
+        <p>
+          {equation
+            ? "An equation; any nonzero multiple of it is marked correct."
+            : "An expression; any equivalent form is marked correct."}
+        </p>
+        <p>
+          {functions === null
+            ? "All supported functions are allowed."
+            : functions.length > 0
+              ? `Functions allowed: ${functions.join(", ")}.`
+              : "No functions are allowed."}
+        </p>
+      </CardContent>
+    </Card>
   );
 }
 

@@ -28,6 +28,9 @@ import {
   useTaxonomyLinks,
 } from "@/lib/api/queries";
 import { SECTIONS_BY_KEY } from "@/lib/navigation";
+import { BASE_PATH } from "@/lib/env";
+import { useCourseId } from "@/lib/use-course";
+import { StudyLinkCard } from "./study-link-card";
 
 function formatDate(value: string | null, withTime = false) {
   if (!value) return "Open";
@@ -39,6 +42,7 @@ function formatDate(value: string | null, withTime = false) {
 
 export function StudentsScreen() {
   const section = SECTIONS_BY_KEY.classrooms;
+  const courseId = useCourseId();
   const allQuestionSets = useQuestionSets();
   // Everything here is about the taxonomy chosen in the header: its own classroom link,
   // and the snapshots frozen from it. Any taxonomy can have a link; it need not be "live".
@@ -65,7 +69,7 @@ export function StudentsScreen() {
     setOrigin(window.location.origin);
   }, []);
 
-  const taxonomyLink = origin && taxonomyId ? `${origin}/students/join?taxonomy=${taxonomyId}` : "";
+  const taxonomyLink = origin && taxonomyId ? `${origin}${BASE_PATH}/students/join?taxonomy=${taxonomyId}` : "";
 
   /** Create or update one taxonomy's link: the selected one, or any row of the list. */
   async function updateClassroomLink(versionId: number | null = taxonomyId) {
@@ -95,6 +99,7 @@ export function StudentsScreen() {
       />
 
       <div className="space-y-4">
+        <StudyLinkCard courseId={courseId} />
         {taxonomyId !== null ? (
           <Card className="border-border/70">
             <CardHeader className="gap-2">
@@ -160,7 +165,7 @@ export function StudentsScreen() {
                       <TableBody>
                         {taxonomyLinks.data.links.map((row) => {
                           const id = row.curriculum_version_id;
-                          const link = origin ? `${origin}/students/join?taxonomy=${id}` : "";
+                          const link = origin ? `${origin}${BASE_PATH}/students/join?taxonomy=${id}` : "";
                           const busy = syncLink.isPending && syncLink.variables === id;
                           return (
                             <TableRow

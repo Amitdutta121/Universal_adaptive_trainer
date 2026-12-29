@@ -26,7 +26,9 @@ What this is *not*: repair. Nothing here edits the model's answer. The defect is
 stated and the model writes again, so a corrected question is still its own. A
 question still defective after the cap is returned as it stands, because the
 caller stores it either way -- except a question-setup round, which judges inside
-the loop and drops what is still defective (``app.generation.rounds``).
+the loop and drops what is still defective (``app.generation.rounds``), and a
+programmatic question, whose program is repaired once or rejected
+(``app.generation.programmatic``).
 """
 
 from __future__ import annotations
@@ -85,6 +87,9 @@ CHECK_LABELS: dict[str, str] = {
     "custom_rule": "professor's rule",
     "target_subtopic": "target subtopic",
     "same_concept": "same idea",
+    "figure_drawable": "figure",
+    "programmatic_program": "program",
+    "programmatic_copies_distinct": "copies vary by seed",
 }
 
 

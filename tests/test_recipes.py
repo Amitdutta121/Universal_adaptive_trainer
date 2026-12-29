@@ -94,7 +94,6 @@ _MINIMAL = """name: N
 summary: S
 renderer: markdown
 prompt: Write it.
-fits: [concept]
 guidance_levels: [cue]
 inputs: [subtopic, chunks]
 """
@@ -109,6 +108,16 @@ def test_a_bad_recipe_file_names_the_file_and_the_field(tmp_path: Path) -> None:
     (subject / "py.bad.yaml").write_text("id: py.other\n" + _MINIMAL, encoding="utf-8")
     with pytest.raises(RecipeFileError, match=r"py\.bad\.yaml: field 'id'"):
         load_subject(subject)
+
+
+def test_a_recipe_file_with_the_removed_fits_key_still_loads(tmp_path: Path) -> None:
+    """``fits`` was removed (ADR-083); older files and stored YAML that keep it still parse."""
+    subject = tmp_path / "intro_python"
+    subject.mkdir()
+    (subject / "py.old.yaml").write_text(_MINIMAL + "fits: [concept]\n", encoding="utf-8")
+    (recipe,) = load_subject(subject)
+    assert recipe.id == "py.old"
+    assert not hasattr(recipe, "fits")
 
 
 # ------------------------------------------------------------------ tutorial_blocks

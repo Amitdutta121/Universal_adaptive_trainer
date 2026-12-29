@@ -37,7 +37,8 @@ export type Scope = typeof COURSE | number;
 /** What the layer logic needs of a library style. */
 export interface LayerStyle {
   id: string;
-  question_type: string;
+  /** Always set by the backend (a blueprint style's compat type); optional in the API types. */
+  question_type?: string | null;
 }
 
 /** The library and the question types the course allows. */
@@ -140,7 +141,9 @@ export function withKnownStyles(
 export function liveCourseOn(layers: SetupLayers, context: SetupContext): Set<string> {
   return new Set(
     context.library
-      .filter((style) => layers.courseOn.has(style.id) && context.allowed.has(style.question_type))
+      .filter(
+        (style) => layers.courseOn.has(style.id) && context.allowed.has(style.question_type ?? ""),
+      )
       .map((style) => style.id),
   );
 }
@@ -213,7 +216,7 @@ export function initialLayers(
     return {
       courseOn: new Set(
         context.library
-          .filter((style) => context.allowed.has(style.question_type))
+          .filter((style) => context.allowed.has(style.question_type ?? ""))
           .map((style) => style.id),
       ),
       overrides: {},
@@ -300,6 +303,7 @@ export function saveRequest(
     ),
     cell_targets: [...cellTargets],
     round_size: FIRST_ROUND_SIZE,
+    generate: true,
   };
 }
 

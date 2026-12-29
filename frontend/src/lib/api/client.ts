@@ -12,7 +12,7 @@
 
 import createClient, { type Middleware } from "openapi-fetch";
 import { loadLearnerIdentity } from "@/app/students/join/learner-identity";
-import { API_BASE_URL } from "@/lib/env";
+import { API_BASE_URL, appPathname } from "@/lib/env";
 import type { paths } from "./schema";
 
 /** The error envelope produced by `app/errors.py`: `{"error": {code, message, detail?}}`. */
@@ -69,7 +69,7 @@ const COURSE_SEGMENT = /^\/courses\/(\d+)(?:\/|$)/;
 const courseHeader: Middleware = {
   async onRequest({ request }) {
     if (typeof window === "undefined" || request.headers.has(COURSE_HEADER)) return request;
-    const match = COURSE_SEGMENT.exec(window.location.pathname);
+    const match = COURSE_SEGMENT.exec(appPathname());
     if (match) request.headers.set(COURSE_HEADER, match[1]);
     return request;
   },

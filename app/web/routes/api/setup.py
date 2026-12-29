@@ -182,7 +182,8 @@ def _validate(session: Session, version: CurriculumVersionRow, body: SaveSetupRe
 def save_setup(
     session: DbSession, course: CourseScope, body: SaveSetupRequest, queue: JobQueueDep
 ) -> SaveSetupResponse:
-    """Save the approved setup and start round 1 in the background."""
+    """Save the approved setup and, unless ``generate`` is false, start a round in the
+    background."""
     version = CurriculumRepository(session).get_with_tree(body.curriculum_version_id)
     ensure_in_course(version.course_id, course, f"Curriculum version {version.id}")
     _validate(session, version, body)
@@ -198,6 +199,9 @@ def save_setup(
             cell_targets=[cell.model_dump(mode="json") for cell in body.cell_targets],
         )
     )
+    if not body.generate:
+        session.commit()
+        return SaveSetupResponse(setup_id=setup.id)
     first = rounds.start_round(session, setup.id, size=body.round_size)
     session.commit()
     # Read off the module per request, so tests can replace the pipeline.

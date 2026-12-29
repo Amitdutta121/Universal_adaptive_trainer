@@ -174,7 +174,7 @@ export function CurriculumScreen() {
       });
     } catch {
       toast.error(`Could not open “${target.label}”`, {
-        description: "The curriculum could not be loaded. Try again.",
+        description: "The syllabus could not be loaded. Try again.",
       });
     } finally {
       if (attempt === opened.current) setOpeningId(null);
@@ -236,7 +236,7 @@ export function CurriculumScreen() {
         <StartCard
           icon={<FileJson className="size-4" />}
           title="Import JSON"
-          description="Upload a finished curriculum document, for example one exported from another course."
+          description="Upload a finished syllabus document, for example one exported from another course."
           action="Import"
           onClick={() => setImportOpen(true)}
         />
@@ -244,7 +244,7 @@ export function CurriculumScreen() {
           icon={<ListTree className="size-4" />}
           title="Build by hand"
           description="Start from a blank outline and add topics and subtopics yourself."
-          action="New curriculum"
+          action="New syllabus"
           onClick={() => void open(null)}
         />
       </div>
@@ -258,7 +258,7 @@ export function CurriculumScreen() {
               <AlertDescription>
                 {draft.origin
                   ? `Changes to “${draft.origin.label}” you were making`
-                  : "A curriculum you were building"}
+                  : "A syllabus you were building"}
                 , last edited {formatTimestamp(draft.savedAt)}.
               </AlertDescription>
               <AlertAction className="flex gap-1">
@@ -298,7 +298,7 @@ export function CurriculumScreen() {
               onChange={(event) => setSearch(event.target.value || null)}
               placeholder="Search by name"
               className="max-w-xs"
-              aria-label="Search curricula by name"
+              aria-label="Search syllabi by name"
             />
             <Select
               value={standing}
@@ -330,7 +330,7 @@ export function CurriculumScreen() {
           {versions.isSuccess && visible.length === 0 ? (
             total === 0 ? (
               <EmptyState
-                title="No curriculum has been saved yet"
+                title="No syllabus has been saved yet"
                 hint="Draft one with AI, import a document, or build one by hand with the options above."
               />
             ) : (
@@ -379,9 +379,9 @@ export function CurriculumScreen() {
           }}
         >
           <DialogHeader className="sr-only">
-            <DialogTitle>Curriculum builder</DialogTitle>
+            <DialogTitle>Syllabus builder</DialogTitle>
             <DialogDescription>
-              Build a topic and subtopic curriculum, or edit a copy of a saved one.
+              Build a topic and subtopic syllabus, or edit a copy of a saved one.
             </DialogDescription>
           </DialogHeader>
           <div className="flex min-h-0 flex-1">
@@ -414,7 +414,7 @@ export function CurriculumScreen() {
           <DialogHeader>
             <DialogTitle>Discard your changes?</DialogTitle>
             <DialogDescription>
-              This curriculum has changes that are not saved. Closing throws them away.
+              This syllabus has changes that are not saved. Closing throws them away.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

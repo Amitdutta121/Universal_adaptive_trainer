@@ -1,0 +1,130 @@
+# A small Intro Python course shared by the component evals (question generation, judges,
+# tutorials). `material.sections` becomes one book chunk per key, in this order; `taxonomy` is
+# imported as the approved curriculum. Each section teaches exactly one subtopic, so a case can
+# name its gold subtopic. Written for the evals, not copied from a book.
+
+material:
+  title: "Python Basics (eval course)"
+  sections:
+    assignment: >-
+      An assignment statement such as x = 5 makes the name x refer to the value 5. The right
+      side is evaluated first, then the name on the left is bound to the result, so x = x + 1
+      reads the old value of x, adds one, and rebinds x to the new value. A name must be
+      assigned before it is used; reading an unassigned name raises NameError. Python names are
+      case-sensitive: total and Total are different names. Several names can be assigned at
+      once: a, b = 1, 2 binds a to 1 and b to 2, and a, b = b, a swaps them.
+    arithmetic: >-
+      Python's arithmetic operators are + - * / // % and **. The / operator always returns a
+      float, so 7 / 2 is 3.5 and 6 / 3 is 2.0. Floor division // rounds down to the nearest
+      integer: 7 // 2 is 3 and -7 // 2 is -4. The modulo operator % gives the remainder, so
+      7 % 2 is 1; n % 2 == 0 tests whether n is even. ** is exponentiation: 2 ** 3 is 8.
+      Precedence follows mathematics: ** binds tighter than * / // %, which bind tighter than
+      + and -, so 2 + 3 * 4 is 14 and (2 + 3) * 4 is 20.
+    booleans: >-
+      Comparison operators (== != < <= > >=) produce the Boolean values True and False. The
+      logical operators and, or and not combine them. and is True only when both sides are
+      True; or is True when at least one side is. Both short-circuit: in a and b, b is not
+      evaluated when a is False. A common mistake is writing = (assignment) where == (equality)
+      is meant. Comparisons can be chained: 0 < x < 10 means 0 < x and x < 10.
+    if_statements: >-
+      An if statement runs its indented block only when its condition is True. An optional
+      else block runs otherwise. elif adds further conditions that are tested in order; only
+      the first branch whose condition is True runs, and the rest are skipped even if their
+      conditions are also True. For example, with score = 85, the chain if score >= 90 /
+      elif score >= 80 / elif score >= 70 prints only the grade for the 80 branch. Indentation
+      is what marks the block: a line that is not indented is outside the if.
+    for_loops: >-
+      A for loop runs its body once for each item of a sequence: for ch in "abc" visits "a",
+      "b" and "c". range(n) produces 0, 1, ..., n-1, so range(3) gives 0, 1, 2 and never 3.
+      range(start, stop) starts at start and stops before stop; range(start, stop, step)
+      counts by step, so range(10, 0, -3) gives 10, 7, 4, 1. A common use is an accumulator:
+      total = 0, then for n in numbers: total = total + n. The loop variable keeps its last
+      value after the loop ends.
+    while_loops: >-
+      A while loop repeats its body as long as its condition is True; the condition is checked
+      before each pass, so the body may run zero times. If nothing in the body changes the
+      condition, the loop never ends. break leaves the loop at once; continue skips the rest of
+      the current pass and goes back to the condition. while loops suit repetition whose count
+      is not known in advance, such as reading input until the user types quit.
+    defining_functions: >-
+      def defines a function: def greet(name): followed by an indented body. Defining a
+      function does not run it; calling it does: greet("Ada"). The names in the parentheses of
+      the definition are parameters; the values given in the call are arguments, and they are
+      matched by position unless passed by keyword, as in greet(name="Ada"). A parameter can
+      have a default value, def greet(name="you"), used when the call leaves it out.
+    return_values: >-
+      return sends a value back to the caller and ends the function immediately; any line after
+      the return in the same block does not run. A function with no return statement returns
+      None. Printing is not returning: a function that prints a result and returns nothing
+      gives None to the caller, so x = show_sum(2, 3) leaves x as None even though 5 was
+      printed. Use return when the caller needs the value.
+    variable_scope: >-
+      A name assigned inside a function is local to that function: it exists only while the
+      function runs and is not visible outside. A function can read a global name, but
+      assigning to that name inside the function creates a new local instead, unless the
+      function declares it global. Reading a local before assigning it in the same function
+      raises UnboundLocalError. Parameters are local names too.
+    list_indexing: >-
+      A list holds items in order, indexed from 0: in nums = [10, 20, 30], nums[0] is 10 and
+      nums[2] is 30. Negative indexes count from the end, so nums[-1] is 30. Indexing past the
+      end raises IndexError. A slice nums[a:b] gives a new list of the items from index a up to
+      but not including b, so nums[0:2] is [10, 20]; leaving out a or b means the start or the
+      end, and nums[::-1] is the list reversed. Slicing never raises IndexError.
+    list_methods: >-
+      Lists are mutable. append(x) adds one item at the end; extend(items) adds each item of
+      another sequence, so a.append([1, 2]) adds one nested list while a.extend([1, 2]) adds
+      two numbers. insert(i, x) puts x before index i; pop() removes and returns the last item;
+      remove(x) deletes the first item equal to x. sort() sorts the list in place and returns
+      None, so a = a.sort() loses the list; sorted(a) returns a new sorted list instead.
+      Assigning b = a does not copy: both names refer to the same list.
+    dict_lookup: >-
+      A dictionary maps keys to values: ages = {"ann": 31, "bob": 27}. ages["ann"] looks up a
+      key; a missing key raises KeyError. ages.get("cat") returns None instead, and
+      ages.get("cat", 0) returns the default 0. Assigning ages["cat"] = 5 adds the key or
+      replaces its value. Keys must be immutable, such as strings, numbers or tuples; a list
+      cannot be a key. "ann" in ages tests for a key, not a value.
+    dict_iteration: >-
+      Looping over a dictionary visits its keys, in insertion order: for name in ages. To get
+      values use ages.values(); to get key-value pairs use ages.items(), as in for name, age in
+      ages.items(). A common pattern counts things: counts = {}, then for word in words:
+      counts[word] = counts.get(word, 0) + 1. Adding or removing keys while looping over the
+      same dictionary raises RuntimeError.
+    string_methods: >-
+      Strings are immutable: methods return new strings and never change the original, so
+      s.upper() alone leaves s as it was; write s = s.upper() to keep the result. split()
+      breaks a string into a list of words on whitespace, and split(",") on commas.
+      ", ".join(items) joins a list of strings with the separator. strip() removes whitespace
+      at both ends. s.replace("a", "b") replaces every occurrence. Indexing and slicing work as
+      on lists: "python"[1:4] is "yth".
+
+taxonomy:
+  label: "Python Basics"
+  topics:
+    - name: Variables and expressions
+      subtopics:
+        - {name: Assignment, description: "Binding names to values, rebinding, multiple assignment, NameError."}
+        - {name: Arithmetic operators, description: "/ vs //, %, **, and operator precedence."}
+    - name: Conditionals
+      subtopics:
+        - {name: Boolean expressions, description: "Comparisons, and/or/not, short-circuiting, chained comparisons."}
+        - {name: "if, elif and else", description: "Branching; only the first true branch runs; indentation marks blocks."}
+    - name: Loops
+      subtopics:
+        - {name: for loops and range, description: "Iterating over sequences, range bounds and steps, accumulators."}
+        - {name: while loops, description: "Condition-controlled repetition, infinite loops, break and continue."}
+    - name: Functions
+      subtopics:
+        - {name: Defining and calling functions, description: "def, parameters vs arguments, keyword and default arguments."}
+        - {name: Return values, description: "return ends the function; None when nothing is returned; print is not return."}
+        - {name: Variable scope, description: "Local vs global names, global declarations, UnboundLocalError."}
+    - name: Lists
+      subtopics:
+        - {name: Indexing and slicing, description: "Zero-based and negative indexes, IndexError, slices."}
+        - {name: List methods and mutation, description: "append vs extend, insert, pop, remove, sort vs sorted, aliasing."}
+    - name: Dictionaries
+      subtopics:
+        - {name: Key lookup and update, description: "Indexing by key, KeyError, get with a default, adding keys, valid keys."}
+        - {name: Iterating over dictionaries, description: "Keys, values() and items(), counting pattern."}
+    - name: Strings
+      subtopics:
+        - {name: String methods, description: "Immutability, split, join, strip, replace, string slicing."}

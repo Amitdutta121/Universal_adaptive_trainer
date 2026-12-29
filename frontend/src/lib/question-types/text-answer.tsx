@@ -5,7 +5,9 @@
  * and the fallback for a question whose type has no built UI.
  */
 
+import type React from "react";
 import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
 import type { AnswerInputProps } from "./registry";
 
 export function TextAnswerInput({
@@ -16,15 +18,27 @@ export function TextAnswerInput({
   label,
   rows,
   placeholder,
-}: AnswerInputProps & { label: string; rows: number; placeholder: string }) {
+  labelExtra,
+  textareaClassName,
+}: AnswerInputProps & {
+  label: string;
+  rows: number;
+  placeholder: string;
+  /** Shown at the end of the label row (a language badge, a reset button). */
+  labelExtra?: React.ReactNode;
+  textareaClassName?: string;
+}) {
   return (
     <div className="space-y-2">
-      <label
-        className="font-medium text-foreground text-sm"
-        htmlFor={`answer-${question.attempt_id}`}
-      >
-        {label}
-      </label>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label
+          className="font-medium text-foreground text-sm"
+          htmlFor={`answer-${question.attempt_id}`}
+        >
+          {label}
+        </label>
+        {labelExtra}
+      </div>
       <Textarea
         id={`answer-${question.attempt_id}`}
         value={value}
@@ -36,7 +50,10 @@ export function TextAnswerInput({
           }
         }}
         rows={rows}
-        className="rounded-[1.2rem] border-border/80 bg-card/85 px-4 py-3 text-sm leading-7 shadow-[0_18px_40px_-34px_rgb(19_26_28_/_0.32)]"
+        className={cn(
+          "rounded-[1.2rem] border-border/80 bg-card/85 px-4 py-3 text-sm leading-7 shadow-[0_18px_40px_-34px_rgb(19_26_28_/_0.32)]",
+          textareaClassName,
+        )}
         placeholder={placeholder}
       />
       <p className="text-muted-foreground text-xs">

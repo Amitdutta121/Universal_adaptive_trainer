@@ -190,6 +190,40 @@ docker run --rm -v universal_adaptive_trainer_backend-data:/data -v "$PWD":/back
 uat up -d
 ```
 
+### Scheduled backups
+
+`scripts/backup-db.sh` does the online database backup plus the books folder into
+`~/backups/<date>/` and keeps 14 days. Run it nightly from your crontab (`crontab -e`) and copy
+`~/backups` to another machine:
+
+```
+30 3 * * * cd ~/<repo> && bash scripts/backup-db.sh >> ~/backups/backup.log 2>&1
+```
+
+## Institution-provided certificate (no Let's Encrypt)
+
+Use this when the server isn't reachable from the internet (so Let's Encrypt can't verify it)
+and your IT team gives you a certificate instead. Put the domain and the cert folder in `.env`:
+
+```
+DOMAIN=trainer.example.edu
+TLS_DIR=/home/you/tls      # holds fullchain.pem and privkey.pem
+```
+
+Start with `docker-compose.tls.yml` in place of `docker-compose.prod.yml`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d --build
+```
+
+Caddy reads the cert files only when it starts or reloads. If IT renews them in place, reload
+daily so a new cert (or a new certificate authority) is picked up within a day, with no
+downtime:
+
+```
+0 4 * * * cd ~/<repo> && docker compose -f docker-compose.yml -f docker-compose.tls.yml exec -T caddy caddy reload --config /etc/caddy/Caddyfile --force
+```
+
 ## Day-to-day commands
 
 | Task | Command |

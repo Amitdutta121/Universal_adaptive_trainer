@@ -15,7 +15,7 @@ import { fetchStyleYaml, useCreateCourseStyle } from "@/lib/api/queries";
 import type { QuestionType } from "@/lib/api/types";
 import { useCourseQuestionTypes } from "../generate/use-course-question-types";
 
-type StyleSummary = { id: string; name: string; question_type: QuestionType };
+type StyleSummary = { id: string; name: string; question_type?: QuestionType | null };
 
 export function CourseStyles({
   styles,
@@ -30,7 +30,9 @@ export function CourseStyles({
   const own = styles.filter((style) => courseStyleIds.includes(style.id));
   // The backend refuses a style of a type the course does not use, so offer none to start from.
   const types = useCourseQuestionTypes();
-  const startable = styles.filter((style) => types.includes(style.question_type));
+  const startable = styles.filter(
+    (style) => style.question_type != null && types.includes(style.question_type),
+  );
   const error = create.error ?? loadError;
 
   async function startFrom(styleId: string) {

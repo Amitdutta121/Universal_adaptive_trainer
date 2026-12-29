@@ -126,6 +126,12 @@ class Settings(BaseSettings):
     #: it where code runs (pyproject ``dependencies`` for local, the Piston image for piston).
     #: ``EXECUTOR_PACKAGES=numpy,pandas,matplotlib`` in a ``.env`` file; empty means stdlib only.
     executor_packages: Annotated[list[str], NoDecode] = ["numpy", "pandas", "matplotlib"]
+    #: Computed figures (ADR-080 point 3): how many copies of a question its program makes,
+    #: and the limits one run of it gets. A run over the timeout is rejected, not waited for.
+    computed_figure_copies: int = Field(default=3, ge=1, le=10)
+    computed_figure_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
+    computed_figure_max_output_bytes: int = Field(default=64 * 1024, gt=0)
+    computed_figure_max_program_chars: int = Field(default=20_000, gt=0)
 
     # -- Bulk judge re-run (ADR-030) ----------------------------------------
     # OpenRouter's batch jobs are asynchronous and live under /api/beta, not
@@ -171,6 +177,10 @@ class Settings(BaseSettings):
     #: Models that answer each round multiple-choice / true-false question without its key
     #: (app/generation/solve.py). Any disagreement is retried, then flagged. Empty turns it
     #: off: ``BLIND_SOLVE_MODELS=`` in a ``.env`` file.
+    #: Question types switched off product-wide (ADR-087): never offered, generated or served,
+    #: though their stored questions stay. ``coding`` is writing a program from a blank editor.
+    #: ``RETIRED_QUESTION_TYPES=`` in a ``.env`` file turns every type back on.
+    retired_question_types: Annotated[list[str], NoDecode] = ["coding"]
     blind_solve_models: Annotated[list[str], NoDecode] = [
         "anthropic/claude-haiku-4.5",
         "deepseek/deepseek-chat",
@@ -192,6 +202,14 @@ class Settings(BaseSettings):
     #: the bank already holds.
     tutorials_live_daily_cap: int = Field(default=50, ge=0)
 
+    # -- Student spend limits (ADR-106) ---------------------------------------
+    #: Live questions written per 24 hours, for one student and for one course; past either,
+    #: students get only what the bank already holds.
+    questions_live_daily_cap_per_student: int = Field(default=100, ge=0)
+    questions_live_daily_cap_per_course: int = Field(default=1000, ge=0)
+    #: Header mode: code runs plus submitted answers one student may make per minute.
+    student_runs_per_minute: int = Field(default=30, gt=0)
+
     #: Disagreements naming one judge before its prompt may be rewritten.
     #: Rewriting on a single case was measured to produce a rule about that one
     #: question ("do not report technically_incorrect if swapping logic in an
@@ -212,7 +230,9 @@ class Settings(BaseSettings):
 
     # -- Book ingestion -----------------------------------------------------
     book_upload_dir: Path = PROJECT_ROOT / "data" / "books"
-    max_book_upload_mb: int = Field(default=100, gt=0)
+    #: Computed question figures (SVG files); the database stores only their keys (ADR-080).
+    figure_dir: Path = PROJECT_ROOT / "data" / "figures"
+    max_book_upload_mb: int = Field(default=200, gt=0)
     #: Which parser turns an upload into chunks (``app.ingestion.parsing``): ``auto`` uses
     #: Docling when the ``parse`` extra is installed, else page-text chunks.
     book_parser: Literal["auto", "docling", "pages"] = "auto"
@@ -235,6 +255,17 @@ class Settings(BaseSettings):
     #: (ADR-067). Set it true on an instance with open registration, where a stranger's
     #: account could otherwise repoint every role's base URL and key.
     model_settings_admin_only: bool = False
+    #: Unset: session cookies are ``Secure`` everywhere except development. Set false only
+    #: for a deployment served over plain HTTP (no TLS), where browsers drop Secure cookies.
+    cookie_secure: bool | None = None
+    #: ``password``: the app's own cookie logins (local development). ``header``: identity comes
+    #: only from the gateway's ``X-Auth-*`` headers on each request (UNR Keycloak, ADR-105);
+    #: the password routes are 404 and no cookie is read.
+    auth_mode: Literal["password", "header"] = "password"
+    #: Where the logout buttons send the browser in header mode; unset hides them.
+    #: TODO(real): gateway logout currently fails with Keycloak 400 missing id_token_hint;
+    #: waiting on the gateway admin.
+    gateway_logout_url: str | None = None
 
     # -- Account email (app/auth/email.py, ADR-061) ---------------------------
     #: Off for now: a registered account is verified on creation and no verification link is
@@ -288,6 +319,7 @@ class Settings(BaseSettings):
         "judge_batch_api_key",
         "judge_batch_model",
         "public_app_url",
+        "gateway_logout_url",
         "email_backend",
         "smtp_host",
         "smtp_user",
@@ -315,6 +347,21 @@ class Settings(BaseSettings):
             unknown = [item for item in value if str(item) not in known]
             if unknown:
                 raise ValueError(f"unknown judge metric(s): {', '.join(map(str, unknown))}")
+        return value
+
+    @field_validator("retired_question_types", mode="before")
+    @classmethod
+    def _split_retired_types(cls, value: object) -> object:
+        """Accept ``RETIRED_QUESTION_TYPES=coding,debugging``; reject unknown type ids."""
+        from app.domain.enums import QuestionType
+
+        if isinstance(value, str):
+            value = [item.strip().lower() for item in value.split(",") if item.strip()]
+        if isinstance(value, list):
+            known = {question_type.value for question_type in QuestionType}
+            unknown = [item for item in value if str(item) not in known]
+            if unknown:
+                raise ValueError(f"unknown question type(s): {', '.join(map(str, unknown))}")
         return value
 
     @field_validator("blind_solve_models", mode="before")
@@ -403,6 +450,13 @@ class Settings(BaseSettings):
     @property
     def is_development(self) -> bool:
         return self.environment is Environment.DEVELOPMENT
+
+    @property
+    def secure_cookies(self) -> bool:
+        """Whether session cookies carry ``Secure`` (``COOKIE_SECURE``, else off in development)."""
+        if self.cookie_secure is not None:
+            return self.cookie_secure
+        return not self.is_development
 
     @property
     def judge_batch_route(self) -> str:

@@ -39,6 +39,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
 import {
   Table,
@@ -190,7 +191,9 @@ export function QuestionSetupDialog({
 /** Every type with a style in the library, in the registry's order; unknown types last. */
 function typeGroups(library: readonly QuestionStyle[]): TypeGroup[] {
   const order: readonly string[] = BUILT_QUESTION_TYPES;
-  const ids = [...new Set(library.map((style) => style.question_type))].sort(
+  const ids = [
+    ...new Set(library.flatMap((style) => (style.question_type ? [style.question_type] : []))),
+  ].sort(
     (a, b) =>
       (order.includes(a) ? order.indexOf(a) : order.length) -
       (order.includes(b) ? order.indexOf(b) : order.length),
@@ -228,6 +231,11 @@ function SetupSteps({
   const save = useSaveSetup();
   const updateCourse = useUpdateCourse();
   const setVisibility = useSetQuestionVisibility(course.id);
+  const updateMix = useUpdateCourse();
+  // The question-type mix (ADR-101) is a course setting, saved on release, not with the setup.
+  const [mix, setMix] = useState<Readonly<Record<string, number>>>(
+    () => course.question_type_weights ?? {},
+  );
   // Types allowed from this dialog, so they are usable before the course query refetches.
   const [allowedHere, setAllowedHere] = useState<readonly string[]>([]);
   const context = useMemo<SetupContext>(
@@ -273,6 +281,19 @@ function SetupSteps({
     );
   }
 
+  /** Save the setup without starting a round. */
+  function saveOnly() {
+    save.mutate(
+      { ...saveRequest(curriculum.version.id, layers, context, topics, cellTargets), generate: false },
+      {
+        onSuccess: () => {
+          toast.success("Settings saved");
+          onOpenChange(false);
+        },
+      },
+    );
+  }
+
   /** Add a type to the course's question types, as course Settings does. */
   function allow(typeId: string) {
     updateCourse.mutate(
@@ -311,6 +332,20 @@ function SetupSteps({
     });
   }
 
+  function commitMix(typeId: string, value: number) {
+    const next = { ...mix, [typeId]: value };
+    setMix(next);
+    updateMix.mutate(
+      { courseId: course.id, body: { question_type_weights: next } },
+      {
+        onError: (error) =>
+          toast.error("Could not save the question mix", {
+            description: error instanceof Error ? error.message : undefined,
+          }),
+      },
+    );
+  }
+
   function toStyles(next: Scope) {
     setScope(next);
     setStep("styles");
@@ -346,6 +381,9 @@ function SetupSteps({
           onAllow={allow}
           allowing={updateCourse.isPending}
           allowError={updateCourse.error}
+          mix={mix}
+          onMixChange={(typeId, value) => setMix((current) => ({ ...current, [typeId]: value }))}
+          onMixCommit={commitMix}
         >
           {extras}
         </StylesStep>
@@ -393,6 +431,13 @@ function SetupSteps({
               <Button variant="outline" onClick={() => setStep("styles")} disabled={save.isPending}>
                 Back
               </Button>
+              <Button
+                variant="outline"
+                onClick={saveOnly}
+                disabled={missing.length > 0 || save.isPending}
+              >
+                Save settings
+              </Button>
               <Button onClick={approve} disabled={missing.length > 0 || save.isPending}>
                 {save.isPending ? (
                   <LoaderCircle data-icon="inline-start" className="animate-spin" />
@@ -436,6 +481,9 @@ function StylesStep({
   onAllow,
   allowing,
   allowError,
+  mix,
+  onMixChange,
+  onMixCommit,
   children,
 }: {
   topics: readonly SetupTopic[];
@@ -452,6 +500,9 @@ function StylesStep({
   onAllow(typeId: string): void;
   allowing: boolean;
   allowError: unknown;
+  mix: Readonly<Record<string, number>>;
+  onMixChange(typeId: string, value: number): void;
+  onMixCommit(typeId: string, value: number): void;
   children: ReactNode;
 }) {
   const subtopics = useMemo(() => topics.flatMap((topic) => topic.subtopics), [topics]);
@@ -464,6 +515,11 @@ function StylesStep({
   const on = styleIdsIn(layers, context, subtopic);
   const live = liveCourseOn(layers, context);
   const group = groups.find((entry) => entry.id === typeId) ?? groups[0];
+  // Types the course draws from now: allowed, with a style on for the course.
+  const mixTypes = groups
+    .filter((entry) => context.allowed.has(entry.id) && entry.styles.some((s) => live.has(s.id)))
+    .map((entry) => entry.id);
+  const mixTotal = mixTypes.reduce((sum, id) => sum + (mix[id] ?? MIX_DEFAULT), 0);
 
   function select(next: Scope) {
     onScope(next);
@@ -614,6 +670,16 @@ function StylesStep({
             onAllow={() => onAllow(group.id)}
             allowing={allowing}
             allowError={allowError}
+            share={
+              subtopic === null && mixTypes.includes(group.id)
+                ? {
+                    value: mix[group.id] ?? MIX_DEFAULT,
+                    percent: Math.round(((mix[group.id] ?? MIX_DEFAULT) / mixTotal) * 100),
+                    onChange: (value) => onMixChange(group.id, value),
+                    onCommit: (value) => onMixCommit(group.id, value),
+                  }
+                : null
+            }
           />
         ) : (
           <p className="text-muted-foreground text-sm">The style library is empty.</p>
@@ -822,6 +888,7 @@ function TypeDetail({
   onAllow,
   allowing,
   allowError,
+  share,
 }: {
   group: TypeGroup;
   on: ReadonlySet<string>;
@@ -833,12 +900,35 @@ function TypeDetail({
   onAllow(): void;
   allowing: boolean;
   allowError: unknown;
+  /** The type's place in the course's mix; `null` outside the whole-course scope or when off. */
+  share: MixShare | null;
 }) {
   const suggested = new Set(subtopic?.suggestion?.style_ids ?? []);
 
   return (
     <section aria-label={group.label} className="flex flex-col gap-4">
       <h2 className="font-semibold text-lg">{group.label}</h2>
+      {share ? (
+        <div className="flex flex-col gap-2 rounded-md border px-3 py-2.5">
+          <div className="flex items-baseline justify-between text-sm">
+            <span className="font-medium">Weight in the mix</span>
+            <span className="text-muted-foreground tabular-nums">{share.percent}%</span>
+          </div>
+          <Slider
+            min={MIX_MIN}
+            max={MIX_MAX}
+            step={1}
+            value={[share.value]}
+            onValueChange={([value]) => share.onChange(value)}
+            onValueCommit={([value]) => share.onCommit(value)}
+            aria-label={`Weight of ${group.label} in the mix`}
+          />
+          <div className="flex justify-between text-muted-foreground text-xs">
+            <span>Fewer</span>
+            <span>More</span>
+          </div>
+        </div>
+      ) : null}
       {!allowed ? (
         <div className="flex flex-col gap-2 rounded-md border border-dashed px-3 py-2.5">
           <div className="flex items-center gap-3">
@@ -923,6 +1013,19 @@ function TypeDetail({
       </ul>
     </section>
   );
+}
+
+/** Slider positions of the question-type mix (ADR-101); a type never moved sits at the middle. */
+const MIX_MIN = 1;
+const MIX_MAX = 5;
+const MIX_DEFAULT = 3;
+
+interface MixShare {
+  value: number;
+  /** The type's slider value over the sum of every drawn type's, as a percent. */
+  percent: number;
+  onChange(value: number): void;
+  onCommit(value: number): void;
 }
 
 /** Easy / Medium / Hard: filled where a style of this type that is on covers the level. */

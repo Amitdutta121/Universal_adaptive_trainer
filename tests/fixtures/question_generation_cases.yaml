@@ -1,0 +1,45 @@
+# Question generation eval cases (scripts/eval_question_generation.py).
+#
+# Each case writes one question from `section` (a key of the course material) as
+# `question_type` at `difficulty`, and names the gold `topic` and `subtopic` that section
+# teaches. Optional: `max_attempts` (default 3), `gate_not` (judge gates that fail the case,
+# default [reject]). Categories: one per question type, so the summary reads per format.
+
+course_file: eval_course_intro_python.yaml
+
+cases:
+  # multiple choice: the bread-and-butter format, across topics and difficulties
+  - {id: arithmetic_mc_easy, category: multiple_choice, section: arithmetic, question_type: multiple_choice,
+     difficulty: easy, topic: Variables and expressions, subtopic: Arithmetic operators}
+  - {id: if_elif_mc_medium, category: multiple_choice, section: if_statements, question_type: multiple_choice,
+     difficulty: medium, topic: Conditionals, subtopic: "if, elif and else"}
+  - {id: scope_mc_hard, category: multiple_choice, section: variable_scope, question_type: multiple_choice,
+     difficulty: hard, topic: Functions, subtopic: Variable scope}
+  - {id: dict_lookup_mc_medium, category: multiple_choice, section: dict_lookup, question_type: multiple_choice,
+     difficulty: medium, topic: Dictionaries, subtopic: Key lookup and update}
+
+  # true / false
+  - {id: booleans_tf_easy, category: true_false, section: booleans, question_type: true_false,
+     difficulty: easy, topic: Conditionals, subtopic: Boolean expressions}
+  - {id: strings_tf_medium, category: true_false, section: string_methods, question_type: true_false,
+     difficulty: medium, topic: Strings, subtopic: String methods}
+
+  # output prediction: the answer is checked by running the code
+  - {id: for_range_output_easy, category: output_prediction, section: for_loops, question_type: output_prediction,
+     difficulty: easy, topic: Loops, subtopic: for loops and range}
+  - {id: list_methods_output_hard, category: output_prediction, section: list_methods, question_type: output_prediction,
+     difficulty: hard, topic: Lists, subtopic: List methods and mutation}
+  - {id: return_output_medium, category: output_prediction, section: return_values, question_type: output_prediction,
+     difficulty: medium, topic: Functions, subtopic: Return values}
+
+  # code completion / debugging / parsons / coding
+  - {id: dict_iter_completion_medium, category: code_completion, section: dict_iteration, question_type: code_completion,
+     difficulty: medium, topic: Dictionaries, subtopic: Iterating over dictionaries}
+  - {id: while_debugging_medium, category: debugging, section: while_loops, question_type: debugging,
+     difficulty: medium, topic: Loops, subtopic: while loops}
+  - {id: slicing_debugging_hard, category: debugging, section: list_indexing, question_type: debugging,
+     difficulty: hard, topic: Lists, subtopic: Indexing and slicing}
+  - {id: functions_parsons_easy, category: parsons, section: defining_functions, question_type: parsons,
+     difficulty: easy, topic: Functions, subtopic: Defining and calling functions}
+  - {id: assignment_coding_medium, category: coding, section: assignment, question_type: coding,
+     difficulty: medium, topic: Variables and expressions, subtopic: Assignment}

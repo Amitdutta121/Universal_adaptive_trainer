@@ -4,59 +4,90 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NewCourseDialog } from "./new-course-dialog";
 
 const createCourse = vi.fn();
+const assign = vi.fn();
 
-vi.mock("@/lib/api/queries", () => ({
-  useAssessmentCatalog: () => ({
-    isPending: false,
-    isError: false,
-    data: {
-      question_types: [
-        { id: "multiple_choice", label: "Multiple choice" },
-        { id: "coding", label: "Write code" },
-      ],
-      subjects: [
-        {
-          id: "intro_python",
-          label: "Intro programming (Python)",
-          default_types: ["multiple_choice", "coding"],
-          ready: true,
-        },
-        { id: "physics", label: "Physics", default_types: ["multiple_choice"], ready: false },
+const blueprint = (id: string, label: string, offerable = true) => ({
+  id,
+  label,
+  group: "quick",
+  stimulus: "none",
+  response: "multiple_choice",
+  mode: "direct",
+  when_to_use: "",
+  verified_by: "",
+  offerable,
+});
+
+const CATALOG = {
+  capabilities: [],
+  question_types: [],
+  groups: [],
+  subjects: [],
+  blueprint_groups: [
+    {
+      id: "quick",
+      title: "Quick checks",
+      hint: "",
+      blueprints: [
+        blueprint("text_mcq", "Multiple choice"),
+        blueprint("text_tf", "True or false"),
+        blueprint("prog_svg_mcq", "Drawn figure (choice)", false),
       ],
     },
-  }),
+  ],
+};
+
+vi.mock("@/lib/api/queries", () => ({
   useCreateCourse: () => ({ mutateAsync: createCourse, isPending: false, error: null }),
+  useAssessmentCatalog: () => ({ data: CATALOG }),
 }));
 
 describe("NewCourseDialog", () => {
   beforeEach(() => {
     createCourse.mockReset();
     createCourse.mockResolvedValue({ id: 9 });
-    vi.stubGlobal("location", { ...window.location, assign: vi.fn() });
+    assign.mockReset();
+    vi.stubGlobal("location", { ...window.location, assign });
   });
 
-  it("offers a subject without question styles as coming soon, not as a choice", () => {
+  it("asks only for a name, not a subject", () => {
     render(<NewCourseDialog onOpenChange={() => {}} />);
-    const physics = screen.getByRole("button", { name: /Physics/ });
-    expect(physics).toBeDisabled();
-    expect(screen.getByText("Coming soon")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create course" })).toBeDisabled();
+    expect(screen.queryByText("Subject")).not.toBeInTheDocument();
   });
 
-  it("creates the course in one step with the subject's default question types", async () => {
+  it("creates the course and lands on its assistant page", async () => {
     const user = userEvent.setup();
     render(<NewCourseDialog onOpenChange={() => {}} />);
-    const create = screen.getByRole("button", { name: "Create course" });
-    expect(create).toBeDisabled();
 
     await user.type(screen.getByLabelText("Course name"), "CS 135");
-    await user.click(screen.getByRole("button", { name: /Intro programming/ }));
-    await user.click(create);
+    await user.click(screen.getByRole("button", { name: "Create course" }));
 
-    // No question_types: the server stores the subject's defaults.
+    // No subject assumed: the assistant sets it once it knows what is taught.
     expect(createCourse).toHaveBeenCalledWith({
       name: "CS 135",
       description: null,
-      subject: "intro_python",
+      subject: "custom",
+    });
+    expect(assign).toHaveBeenCalledWith("/courses/9/assistant");
+  });
+
+  it("sends the blueprints only once the professor changes them", async () => {
+    const user = userEvent.setup();
+    render(<NewCourseDialog onOpenChange={() => {}} />);
+
+    await user.type(screen.getByLabelText("Course name"), "CS 202");
+    await user.click(screen.getByRole("button", { name: /Question blueprints/ }));
+    expect(screen.getByLabelText(/True or false/)).toBeChecked();
+    expect(screen.getByLabelText(/Drawn figure/)).toBeDisabled();
+    await user.click(screen.getByLabelText(/True or false/));
+    await user.click(screen.getByRole("button", { name: "Create course" }));
+
+    expect(createCourse).toHaveBeenCalledWith({
+      name: "CS 202",
+      description: null,
+      subject: "custom",
+      allowed_blueprints: ["text_mcq"],
     });
   });
 });

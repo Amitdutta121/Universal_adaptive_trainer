@@ -48,6 +48,7 @@ from app.generation.prompts import (
     render_round_target,
 )
 from app.generation.rounds import (
+    mix_weights,
     next_round,
     plan_targets,
     run_round,
@@ -57,6 +58,7 @@ from app.generation.rounds import (
 from app.generation.schemas import MultipleChoiceDraft
 from app.generation.spec import QuestionSpec
 from app.persistence.models import (
+    CourseRow,
     CurriculumVersionRow,
     CustomJudgeRow,
     GenerationRoundRow,
@@ -461,6 +463,37 @@ def test_a_question_still_failing_after_the_last_attempt_is_dropped(
     assert (done.status, done.produced, done.dropped) == (RoundStatus.DONE, 0, 1)
 
 
+def test_a_blueprint_style_generates_its_blueprint_in_a_round(
+    session: Session, engine: Engine, env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """bp4: a style with a ``blueprint_id`` makes its round spec a blueprint spec (ADR-086)."""
+    import app.styles.library
+    from app.assessment.blueprints import compose_draft_model, get_blueprint
+    from tests.test_blueprint_styles import blueprint_style
+
+    style = blueprint_style("py.loop_claim", "text_tf", "intro_python")
+    monkeypatch.setattr(app.styles.library, "get_library", lambda subject: [*LIBRARY, style])
+    setup = _setup(
+        session, env, [(env.while_loops.id, "medium", 1)], {env.while_loops.id: [style.id]}
+    )
+    row = _queue(session, setup, [_target(env, style=style.id)])
+    draft = compose_draft_model(get_blueprint("text_tf"))(
+        topic_id=env.while_loops.topic_id,
+        subtopic_ids=[env.while_loops.id],
+        prompt="True or false: a while loop repeats while its condition holds.",
+        correct_answer=True,
+        explanation="A while loop runs while its condition is true.",
+    )
+    client = MetricJudgeClient(draft=draft, difficulty=Difficulty.MEDIUM)
+
+    _run(engine, row.id, client)
+
+    (question,) = _round_questions(engine, row.id)
+    assert (question.blueprint_id, question.style_id) == ("text_tf", style.id)
+    assert question.spec["blueprint_id"] == "text_tf"
+    assert question.question_type is QuestionType.TRUE_FALSE
+
+
 def test_a_topic_judge_that_names_another_subtopic_fails_the_attempt(
     session: Session, engine: Engine, env: SimpleNamespace
 ) -> None:
@@ -643,6 +676,60 @@ def test_style_weights_halve_per_reject_and_exclude_at_two() -> None:
 
 def test_when_every_style_is_excluded_the_least_rejected_is_used() -> None:
     assert style_weights(["a", "b"], {"a": 3, "b": 2}) == {"a": 0.0, "b": 1.0}
+
+
+def _typed_style(style_id: str, question_type: QuestionType) -> QuestionStyle:
+    style = _style(style_id, style_id)
+    return style.model_copy(update={"question_type": question_type})
+
+
+def test_mix_weights_split_each_types_slider_across_its_styles() -> None:
+    library = {
+        "mc": _typed_style("mc", QuestionType.MULTIPLE_CHOICE),
+        "tf": _typed_style("tf", QuestionType.TRUE_FALSE),
+        "tf2": _typed_style("tf2", QuestionType.TRUE_FALSE),
+    }
+    weights = {"mc": 1.0, "tf": 1.0, "tf2": 0.5}
+    # No mix stored: the draw is exactly the reject-only draw.
+    assert mix_weights(weights, library, {}) == weights
+    # MC at 5, TF at 1: TF's two styles share its 1, so having two styles is no advantage.
+    assert mix_weights(weights, library, {"multiple_choice": 5, "true_false": 1}) == {
+        "mc": 5.0,
+        "tf": 0.5,
+        "tf2": 0.25,
+    }
+    # A type left out of the mix sits at the middle (3).
+    assert mix_weights({"mc": 1.0}, library, {"true_false": 1}) == {"mc": 3.0}
+
+
+def test_the_course_mix_steers_the_round_draw(
+    session: Session, env: SimpleNamespace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import app.styles.library
+
+    choice = _typed_style("py.mc", QuestionType.MULTIPLE_CHOICE)
+    true_false = _typed_style("py.tf", QuestionType.TRUE_FALSE)
+    monkeypatch.setattr(app.styles.library, "get_library", lambda subject: [choice, true_false])
+    course = CourseRow(name="Mix", subject="intro_python")
+    session.add(course)
+    session.flush()
+    env.version.course_id = course.id
+    setup = _setup(
+        session,
+        env,
+        [(env.while_loops.id, "easy", 400)],
+        styles={env.while_loops.id: [choice.id, true_false.id]},
+    )
+
+    def drawn() -> float:
+        targets = plan_targets(session, setup, size=400, rng=random.Random(7))
+        return sum(t["style_id"] == choice.id for t in targets) / len(targets)
+
+    assert 0.4 < drawn() < 0.6
+    # Read at draw time: changing the setting steers the next plan, nothing stored changes.
+    course.question_type_weights = {"multiple_choice": 5, "true_false": 1}
+    session.commit()
+    assert drawn() > 0.75
 
 
 def test_a_style_rejected_twice_in_a_cell_is_not_drawn_there(
@@ -1557,6 +1644,9 @@ def test_the_target_block_labels_style_only_examples_and_lists_the_bank() -> Non
             "Write it in this question style: Pick the right concept.",
             "What the student does: Pick the right concept: pick the one right option.",
             "How the answer is checked: Compares the chosen option with the key",
+            "The subtopic and facet above decide what the question assesses; the style decides "
+            "only its form. If the style's wording points to a different skill, keep its form "
+            "and assess this subtopic and facet.",
             "",
             "The professor accepted these questions for the same subtopic and difficulty. "
             "Match their level and quality; do not copy or paraphrase them.",

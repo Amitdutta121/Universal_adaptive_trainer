@@ -432,6 +432,31 @@ def test_only_subjects_with_a_style_library_are_ready(client: TestClient) -> Non
     assert subjects["custom"]["ready"] is False
 
 
+def test_a_course_stores_its_question_type_mix(client: TestClient) -> None:
+    course_id = _course(client, "Python")
+    assert client.get(f"/api/courses/{course_id}").json()["question_type_weights"] == {}
+
+    mix = {"code_completion": 5, "multiple_choice": 3, "true_false": 1}
+    changed = client.patch(f"/api/courses/{course_id}", json={"question_type_weights": mix})
+    assert changed.status_code == 200, changed.text
+    # The middle (3) is the default, so it is not stored.
+    assert changed.json()["question_type_weights"] == {"code_completion": 5, "true_false": 1}
+    # Other edits leave the mix alone; a full replacement can clear it.
+    assert client.patch(f"/api/courses/{course_id}", json={"name": "R"}).json()[
+        "question_type_weights"
+    ] == {"code_completion": 5, "true_false": 1}
+    reset = client.patch(
+        f"/api/courses/{course_id}", json={"question_type_weights": {"true_false": 3}}
+    )
+    assert reset.json()["question_type_weights"] == {}
+
+    for refused in ({"true_false": 0}, {"true_false": 6}, {"not_a_type": 2}):
+        response = client.patch(
+            f"/api/courses/{course_id}", json={"question_type_weights": refused}
+        )
+        assert response.status_code == 422, response.text
+
+
 def test_a_course_can_change_its_question_types_after_creation(client: TestClient) -> None:
     course_id = _course(client, "Python")
     changed = client.patch(

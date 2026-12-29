@@ -20,7 +20,7 @@ from app.domain.enums import QuestionKind, QuestionType
 from app.domain.questions import QuestionCheck
 from app.generation.schemas import TaxonomyClaim
 from app.question_types._arithmetic import evaluate_arithmetic
-from app.question_types._shared import explanation, present_text, same
+from app.question_types._shared import explanation, figure_view, present_text, same
 from app.question_types.base import DraftColumns, StudentView
 from app.validation.report import make_check
 from app.validation.runner import LocalCodeRunner
@@ -75,7 +75,7 @@ class NumericResponseDraft(TaxonomyClaim):
         min_length=1,
         description=(
             "One arithmetic expression over the given numbers that computes value, "
-            "e.g. sqrt(2*72.0/9.80). Evaluated to check value."
+            "e.g. 0.3*4 + 0.7*10 or sqrt(2*72.0/9.80). Evaluated to check value."
         ),
     )
     explanation: str = Field(min_length=1)
@@ -174,28 +174,35 @@ class NumericResponse:
     question_type = QuestionType.NUMERIC_RESPONSE
     kind = QuestionKind.DISCRETE
     draft_model = NumericResponseDraft
-    # Condition B of the phase-2 prompt experiment (live, gpt-4o, 4 physics sections): all
-    # drafts valid first time, constants stated, tolerance matched to the givens, no LaTeX.
+    # Rewritten subject-neutral from Condition B of the phase-2 prompt experiment (live, gpt-4o):
+    # same rules (givens stated, tolerance matched to them, no LaTeX), but measured values,
+    # exact counts and pure numbers each get their own precision rule, so a count question in
+    # any course is not written as "n = 7.00".
     instruction = (
-        "Write a question whose answer is a single number with a unit, worked out from the "
-        "given quantities rather than read off the text. At medium or hard difficulty the student "
-        "should need at least two steps, such as finding an intermediate quantity first. "
-        "State in the prompt every quantity the calculation uses, each with its value and unit, "
-        "including constants such as g = 9.80 m/s^2; never leave the student to supply a constant. "
-        "Give the givens to 3 significant figures (45.0 m, not 45 m). "
+        "Write a question whose answer is a single number, with a unit when the quantity has one, "
+        "worked out from the given values rather than read off the text. At medium or hard "
+        "difficulty the student should need at least two steps, such as finding an intermediate "
+        "value first. State in the prompt every value the calculation uses, with its unit when it "
+        "has one, including any constant, rate or reference value the material uses; never leave "
+        "the student to supply one. Write measured or continuous values to 3 significant figures "
+        "(45.0 kg, not 45 kg). Write counts, sizes, positions and other exact whole numbers as "
+        "plain integers (7 items, not 7.00). "
         "Write calculation as one arithmetic expression over the given numbers that computes the "
-        "answer, e.g. sqrt(2*72.0/9.80), using + - * / ^, parentheses, sqrt, sin, cos, tan (in "
-        "degrees), exp, ln, log10 and pi; it is evaluated to check value. "
+        "answer, e.g. 0.3*4 + 0.7*10 or sqrt(2*72.0/9.80), using + - * / ^, parentheses, sqrt, "
+        "sin, cos, tan (in degrees), exp, ln, log10 and pi; it is evaluated to check value. "
         "Compute value from the givens without rounding along the way and record it to at least "
-        "4 significant figures (3.030, not 3.0 or 3.03). Set unit to its unit as a standard ASCII "
-        'symbol (e.g. m/s^2, kJ, N*m, kg*m/s; "" for a pure number). '
-        "Match the tolerance to the precision of the givens: relative_tolerance 0.01 when every "
-        "given has 3 or more significant figures, 0.03 if any has only 2; use absolute_tolerance "
-        "(in unit) only when value is 0 or near it. Set accepted_units only if the answer must be "
-        "given in particular units, and sig_figs only if significant figures are part of what is "
-        "assessed. Never state the answer's value in the prompt. In explanation, show the formula, "
-        "the substitution with numbers and the result with its unit. Write everything as plain "
-        r"text: no LaTeX (no \(, \frac or $), formulas like K = 0.5*m*v^2, units like m/s^2."
+        "4 significant figures (3.030, not 3.0 or 3.03), or exactly when it is a whole number. "
+        "Set unit to the answer's unit as a standard ASCII symbol (e.g. kg, mol/L, kJ, ms, "
+        'm/s^2); use "" for a pure number such as a count, a ratio or a probability. '
+        "Match the tolerance to the answer: when it is an exact whole number, set "
+        "relative_tolerance 0 and absolute_tolerance 0.001 so only that number counts; otherwise "
+        "relative_tolerance 0.01 when every measured given has 3 or more significant figures, "
+        "0.03 if any has only 2, and absolute_tolerance (in unit) only when value is 0 or near "
+        "it. Set accepted_units only if the answer must be given in particular units, and "
+        "sig_figs only if significant figures are part of what is assessed. Never state the "
+        "answer's value in the prompt. In explanation, show the formula or rule, the substitution "
+        "with numbers and the result with its unit. Write everything as plain text: no LaTeX "
+        r"(no \(, \frac or $), formulas like total = rate*time, units like mol/L or m/s^2."
     )
 
     def columns_from_draft(self, draft: NumericResponseDraft) -> DraftColumns:
@@ -255,14 +262,17 @@ class NumericResponse:
         accepted = content.get("accepted_units")
         if isinstance(accepted, list) and accepted and all(isinstance(u, str) for u in accepted):
             hint = f"Give a number with its unit, in {' or '.join(accepted)}."
+            takes_unit = True
         elif _is_dimensionless(unit):
             hint = "Give a number."
+            takes_unit = False
         else:
             hint = f"Give a number with its unit, e.g. in {unit}."
+            takes_unit = True
         sig_figs = content.get("sig_figs")
         if isinstance(sig_figs, int) and not isinstance(sig_figs, bool) and sig_figs > 0:
             hint += f" Use at least {sig_figs} significant figures."
-        return StudentView(answer_hint=hint)
+        return StudentView(answer_hint=hint, figure=figure_view(content), takes_unit=takes_unit)
 
 
 TYPE = NumericResponse()

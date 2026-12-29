@@ -11,21 +11,26 @@ import { cn } from "@/lib/utils";
  * rendered, so a prompt cannot inject markup or load anything. Plain-text prompts render as before.
  *
  * `variant="preview"` is for clamped one- or two-line rows (tables, lists): the Markdown is
- * flattened to a single line, code blocks become `[code]`, tables `[table]`, display math `[formula]`.
+ * flattened to a single line, code blocks become `[code]`, tables `[table]`, display math `[formula]`,
+ * and `hasFigure` starts it with `[figure]`.
  */
 export function PromptText({
   text,
   variant = "full",
   className,
+  hasFigure = false,
 }: {
   text: string;
   variant?: "full" | "preview";
   className?: string;
+  hasFigure?: boolean;
 }) {
   if (variant === "preview") {
+    const segments = previewSegments(text);
+    if (hasFigure) segments.unshift({ text: "[figure] ", muted: true });
     return (
       <span className={cn("line-clamp-2 text-[0.8rem] leading-5", className)}>
-        {previewSegments(text).map((segment, index) =>
+        {segments.map((segment, index) =>
           segment.code ? (
             // biome-ignore lint/suspicious/noArrayIndexKey: static derived segments
             <code key={index} className="font-mono text-[0.92em]">
@@ -46,6 +51,9 @@ export function PromptText({
     <div
       className={cn(
         "space-y-3 text-foreground leading-7",
+        // Keep a paragraph's own line breaks and spacing: a model that lists code lines without
+        // a fence would otherwise have them run together into one line.
+        "[&_li]:whitespace-pre-line [&_p]:whitespace-pre-wrap",
         "[&_code]:rounded [&_code]:bg-muted [&_code]:px-1 [&_code]:py-px [&_code]:font-mono [&_code]:text-[0.88em]",
         "[&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:border [&_pre]:border-border [&_pre]:bg-muted/40 [&_pre]:px-3 [&_pre]:py-2.5 [&_pre]:leading-6",
         "[&_pre_code]:bg-transparent [&_pre_code]:p-0",

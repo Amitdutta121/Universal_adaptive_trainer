@@ -20,19 +20,18 @@ import { CSS } from "@dnd-kit/utilities";
 import { AlertCircle, ArrowLeft, ArrowRightToLine, GripVertical } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import {
-  CodeBlock,
   MissingField,
+  ReviewChip,
+  statusTone,
 } from "@/app/courses/[courseId]/review/components/review-primitives";
 import {
   checkByName,
-  presentBlocks,
   presentBlocksShuffled,
-  presentStringArray,
 } from "@/app/courses/[courseId]/review/review-utils";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ServedQuestionOut } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 import type {
@@ -41,8 +40,12 @@ import type {
   QuestionTypeUI,
   ReviewContentProps,
 } from "./registry";
-import { ExplanationPanel } from "./review-panels";
 
+/**
+ * Ordering (ADR-086): put the blocks in order. With `allow_indent` (a Parsons code puzzle) the
+ * student also sets each block's indent; without it (the steps of a procedure) blocks have no
+ * indent and no indent controls are shown. Legacy Parsons questions always allow indent.
+ */
 type ParsonsBlock = NonNullable<ServedQuestionOut["blocks"]>[number];
 
 // Serializes a Parsons block order + indent back into the plain-text answer
@@ -62,7 +65,10 @@ function parsonsIndentStyle(indent: number) {
 // Renders a Parsons block sequence as the Python code it assembles into, so
 // a student can read it as a program rather than a list of block ids.
 function renderParsonsPreview(blocks: ParsonsBlock[]) {
-  return blocks.map((block) => `${" ".repeat(block.indent * 4)}${block.text}`).join("\n");
+  // Generated block text can carry its own leading spaces; the indent level is the only source.
+  return blocks
+    .map((block) => `${" ".repeat(block.indent * 4)}${block.text.trimStart()}`)
+    .join("\n");
 }
 
 // Rebuilds the correctly-ordered block list from the raw answer-key content
@@ -89,11 +95,37 @@ function parsonsCorrectBlocks(content: Record<string, unknown>): ParsonsBlock[] 
     }));
 }
 
-// The correctly-ordered Parsons solution, rendered as readable Python rather
-// than a raw list of block ids.
+/** Whether stored blocks carry indents (a code puzzle) rather than plain steps. */
+function hasIndents(content: Record<string, unknown>): boolean {
+  return (
+    Array.isArray(content.blocks) &&
+    (content.blocks as Array<{ indent?: unknown } | null>).some(
+      (block) => typeof block?.indent === "number",
+    )
+  );
+}
+
+// The correctly-ordered solution: readable code for a Parsons puzzle, a numbered list of
+// steps for an ordering without indent.
 function ParsonsReview({ content }: ReviewContentProps) {
   const blocks = parsonsCorrectBlocks(content);
   if (blocks.length === 0) return null;
+  if (!hasIndents(content)) {
+    return (
+      <div className="space-y-1">
+        <div className="font-medium text-[11px] text-muted-foreground uppercase tracking-[0.14em]">
+          Correct order
+        </div>
+        <ol className="list-decimal space-y-1 rounded-lg border border-border/70 bg-muted/20 py-3 pr-3 pl-8 text-foreground text-sm leading-6">
+          {blocks.map((block) => (
+            <li key={block.id} className="whitespace-pre-wrap">
+              {block.text}
+            </li>
+          ))}
+        </ol>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-1">
@@ -111,7 +143,7 @@ function ParsonsReview({ content }: ReviewContentProps) {
 // whitespace as indent) back into ordered blocks, so the drag-and-drop
 // composer can resume mid-session with whatever was last assembled. Blocks
 // the buffer doesn't mention yet are appended at the end, unordered.
-function parseParsonsAnswer(blocks: ParsonsBlock[], answer: string) {
+function parseParsonsAnswer(blocks: ParsonsBlock[], answer: string, allowIndent = true) {
   const blockById = new Map(blocks.map((block) => [block.id, block]));
   const requestedLayout = answer
     .split(/\r?\n/)
@@ -122,7 +154,7 @@ function parseParsonsAnswer(blocks: ParsonsBlock[], answer: string) {
       const leadingSpaces = line.length - line.trimStart().length;
       return {
         id: trimmed,
-        indent: Math.max(0, Math.floor(leadingSpaces / 4)),
+        indent: allowIndent ? Math.max(0, Math.floor(leadingSpaces / 4)) : 0,
       };
     })
     .filter((item): item is { id: string; indent: number } => item !== null);
@@ -143,9 +175,11 @@ function parseParsonsAnswer(blocks: ParsonsBlock[], answer: string) {
 // indent level with the arrow buttons.
 function SortableParsonsBlock({
   block,
+  allowIndent,
   onIndentChange,
 }: {
   block: ParsonsBlock;
+  allowIndent: boolean;
   onIndentChange: (blockId: string, nextIndent: number) => void;
 }) {
   const {
@@ -199,6 +233,7 @@ function SortableParsonsBlock({
                 </Badge>
                 <span className="text-[11px] text-muted-foreground">Drag to reorder</span>
               </div>
+              {allowIndent ? (
               <div className="flex items-center gap-1">
                 <button
                   type="button"
@@ -227,10 +262,11 @@ function SortableParsonsBlock({
                   <ArrowRightToLine className="size-3" />
                 </button>
               </div>
+              ) : null}
             </div>
             <div
               className="overflow-x-auto rounded-[0.8rem] border border-border bg-muted/40 px-2.5 py-2"
-              style={parsonsIndentStyle(block.indent)}
+              style={allowIndent ? parsonsIndentStyle(block.indent) : undefined}
             >
               <pre className="whitespace-pre-wrap font-mono text-[12px] text-foreground leading-5">
                 {block.text}
@@ -257,8 +293,9 @@ function ParsonsComposer({
   onAnswerChange: (value: string) => void;
 }) {
   const blocks = question.blocks ?? [];
+  const allowIndent = question.allow_indent !== false;
   const [orderedBlocks, setOrderedBlocks] = useState<ParsonsBlock[]>(() =>
-    parseParsonsAnswer(blocks, answer),
+    parseParsonsAnswer(blocks, answer, allowIndent),
   );
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -272,8 +309,8 @@ function ParsonsComposer({
   );
 
   useEffect(() => {
-    setOrderedBlocks(parseParsonsAnswer(blocks, answer));
-  }, [blocks, answer]);
+    setOrderedBlocks(parseParsonsAnswer(blocks, answer, allowIndent));
+  }, [blocks, answer, allowIndent]);
 
   const assembledAnswer = useMemo(() => toParsonsAnswer(orderedBlocks), [orderedBlocks]);
 
@@ -311,7 +348,7 @@ function ParsonsComposer({
       <Alert variant="destructive">
         <AlertCircle />
         <AlertTitle>Blocks unavailable</AlertTitle>
-        <AlertDescription>This Parsons question is missing its draggable blocks.</AlertDescription>
+        <AlertDescription>This question is missing its draggable blocks.</AlertDescription>
       </Alert>
     );
   }
@@ -323,7 +360,11 @@ function ParsonsComposer({
           states the task, so giving this its own bordered/shadowed card made
           it read as a second, competing question. */}
       <div className="flex flex-wrap items-center justify-between gap-3 text-muted-foreground text-sm">
-        <p>Drag blocks up or down to reorder, then use the indent controls to adjust nesting.</p>
+        <p>
+          {allowIndent
+            ? "Drag blocks up or down to reorder, then use the indent controls to adjust nesting."
+            : "Drag the steps up or down into order."}
+        </p>
         <Button type="button" variant="ghost" size="sm" onClick={resetOrder}>
           Reset order
         </Button>
@@ -335,7 +376,7 @@ function ParsonsComposer({
             <div>
               <h4 className="font-medium text-foreground text-sm">Workspace</h4>
               <p className="text-muted-foreground text-xs">
-                Arrange blocks from first line to last line.
+                {allowIndent ? "Arrange blocks from first line to last line." : "First step at the top."}
               </p>
             </div>
             <div className="rounded-full bg-muted px-3 py-1 font-mono text-[11px] text-muted-foreground">
@@ -356,6 +397,7 @@ function ParsonsComposer({
                   <SortableParsonsBlock
                     key={block.id}
                     block={block}
+                    allowIndent={allowIndent}
                     onIndentChange={changeIndent}
                   />
                 ))}
@@ -385,6 +427,7 @@ function ParsonsComposer({
             </div>
           </div>
 
+          {allowIndent ? (
           <div className="rounded-[1.2rem] border border-border bg-card/80 p-4 shadow-[0_16px_32px_-28px_rgb(19_26_28_/_0.28)]">
             <div className="space-y-2">
               <h4 className="font-medium text-foreground text-sm">Code preview</h4>
@@ -396,6 +439,7 @@ function ParsonsComposer({
               {renderParsonsPreview(orderedBlocks)}
             </pre>
           </div>
+          ) : null}
         </div>
       </div>
     </div>
@@ -407,75 +451,63 @@ function ParsonsAnswerInput({ question, value, onChange }: AnswerInputProps) {
 }
 
 function ParsonsAuthoringReview({ detail }: AuthoringReviewProps) {
-  const checks = detail.validation_checks;
-  const content = detail.content ?? {};
-  const blocks = presentBlocks(content.blocks);
-  const shuffledBlocks = presentBlocksShuffled(content.blocks, detail.question.id);
-  const order = presentStringArray(content.correct_order) ?? [];
-  const compiled = checkByName(checks, "parsons_reference_compiles");
-  const assembled =
-    blocks && order.length
-      ? order
-          .map((id) => blocks.find((block) => block.id === id))
-          .filter((block): block is NonNullable<typeof block> => Boolean(block))
-          .map((block) => `${" ".repeat(block.indent * 4)}${block.text}`)
-          .join("\n")
-      : null;
+  const shuffledBlocks = presentBlocksShuffled(detail.content?.blocks, detail.question.id);
+  const compiled =
+    checkByName(detail.validation_checks, "ordering_reference_compiles") ??
+    checkByName(detail.validation_checks, "parsons_reference_compiles");
   return (
     <div className="space-y-4">
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card className="review-panel border">
-          <CardHeader>
-            <CardTitle>Blocks</CardTitle>
-            <CardDescription>The student sees these shuffled.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {shuffledBlocks ? (
-              shuffledBlocks.map((block) => (
-                <div
-                  key={block.id}
-                  className="review-panel-muted whitespace-pre-wrap rounded-[0.7rem] border px-3 py-2 font-mono text-xs"
-                >
-                  {`${" ".repeat(block.indent * 4)}${block.text}`}
-                </div>
-              ))
-            ) : (
-              <MissingField label="Blocks are missing." />
-            )}
-          </CardContent>
-        </Card>
-        <Card className="review-panel border">
-          <CardHeader>
-            <CardTitle>Assembled in canonical order</CardTitle>
-            <CardDescription>
-              {compiled?.passed
-                ? "Reconstruction compiles."
-                : "Reconstruction or compilation failed."}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {assembled ? (
-              <CodeBlock>{assembled}</CodeBlock>
-            ) : (
-              <MissingField label="Correct order is missing." />
-            )}
-            {compiled?.evidence ? (
-              <Alert variant="destructive">
-                <AlertCircle />
-                <AlertTitle>Compile evidence</AlertTitle>
-                <AlertDescription>
-                  <p className="whitespace-pre-wrap font-mono text-xs">{compiled.evidence}</p>
-                </AlertDescription>
-              </Alert>
+      <Card size="sm" className="review-panel border">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            Blocks, as shuffled for the student
+            {compiled ? (
+              <ReviewChip tone={statusTone(compiled.passed)}>
+                {compiled.passed ? "key compiles" : "key does not compile"}
+              </ReviewChip>
             ) : null}
-          </CardContent>
-        </Card>
-      </div>
-      <ExplanationPanel detail={detail} />
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          {shuffledBlocks ? (
+            shuffledBlocks.map((block) => (
+              <div
+                key={block.id}
+                className="review-panel-muted whitespace-pre-wrap rounded-[0.7rem] border px-3 py-2 font-mono text-xs"
+              >
+                {`${" ".repeat(block.indent * 4)}${block.text.trimStart()}`}
+              </div>
+            ))
+          ) : (
+            <MissingField label="Blocks are missing." />
+          )}
+          {compiled?.evidence ? (
+            <Alert variant="destructive">
+              <AlertCircle />
+              <AlertTitle>Compile evidence</AlertTitle>
+              <AlertDescription>
+                <p className="whitespace-pre-wrap font-mono text-xs">{compiled.evidence}</p>
+              </AlertDescription>
+            </Alert>
+          ) : null}
+        </CardContent>
+      </Card>
     </div>
   );
 }
 
+/** An ordering response (ADR-086): steps, or a Parsons puzzle when `allow_indent` is set. */
+export const ordering: QuestionTypeUI = {
+  kind: "testable_program",
+  label: "Ordering",
+  shortLabel: "Ordering",
+  answerLabel: "Answer order",
+  AnswerInput: ParsonsAnswerInput,
+  ReviewContent: ParsonsReview,
+  AuthoringReview: ParsonsAuthoringReview,
+};
+
+/** A legacy Parsons question: an ordering that always takes indent. */
 export const parsons: QuestionTypeUI = {
   kind: "testable_program",
   label: "Parsons",

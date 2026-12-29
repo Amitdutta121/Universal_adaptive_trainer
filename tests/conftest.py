@@ -12,10 +12,26 @@ precedence over a developer's ``.env``, which keeps results machine-independent.
 
 from __future__ import annotations
 
+import os
+import shutil
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated
+
+#: Pinned before any app module is imported: some values are read at import time
+#: (``app.generation.principles.COMMON_SYSTEM`` names the runner's packages), so pinning them
+#: only per test would leave those built from the developer's ``.env``.
+IMPORT_TIME_ENV: dict[str, str] = {
+    # A developer's EXECUTOR=piston must not make the suite need a running sandbox; the
+    # sandbox has its own tests (tests/graders/test_piston.py), which build their executor.
+    "EXECUTOR": "local",
+    "EXECUTOR_PACKAGES": "numpy,pandas,matplotlib",
+    # Every type stays on in the suite, so tests of a retired type's machinery still run;
+    # tests/test_retired_types.py checks the retirement itself (ADR-087).
+    "RETIRED_QUESTION_TYPES": "",
+}
+os.environ.update(IMPORT_TIME_ENV)
 
 import pytest
 from fastapi import Depends, FastAPI, Header
@@ -50,6 +66,7 @@ TEST_ENV: dict[str, str] = {
     "JUDGE_BATCH_MODEL": "",
     # Live tutorials queue model calls from student answers; tests that want them opt in.
     "TUTORIALS_LIVE": "false",
+    **IMPORT_TIME_ENV,
     "CORS_ALLOW_ORIGINS": "http://localhost:5173",
     # A developer's SMTP settings must never make the suite send real email.
     "EMAIL_BACKEND": "console",
@@ -67,13 +84,38 @@ TEST_ENV: dict[str, str] = {
 }
 
 
+@pytest.fixture(scope="session")
+def _migrated_database(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """One SQLite file brought to the head revision, once per session.
+
+    Running all the migrations costs ~0.5 s; every test copies this file instead. A test
+    still gets its own database, and ``init_db`` on the copy is a no-op upgrade, so
+    migration tests (downgrade, then ``init_db``) work on the copy as before.
+    """
+    path = tmp_path_factory.mktemp("migrated") / "template.db"
+    template_settings = Settings(  # type: ignore[call-arg]
+        _env_file=None, environment="test", database_url=f"sqlite:///{path.as_posix()}"
+    )
+    template_engine = database.create_db_engine(template_settings)
+    try:
+        database.init_db(template_engine)
+    finally:
+        template_engine.dispose()
+    return path
+
+
 @pytest.fixture
-def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Settings]:
-    """Test settings pointing at a throwaway SQLite file."""
+def settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _migrated_database: Path
+) -> Iterator[Settings]:
+    """Test settings pointing at a throwaway SQLite file, already at the head revision."""
     for key, value in TEST_ENV.items():
         monkeypatch.setenv(key, value)
-    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{(tmp_path / 'test.db').as_posix()}")
+    database_path = tmp_path / "test.db"
+    shutil.copyfile(_migrated_database, database_path)
+    monkeypatch.setenv("DATABASE_URL", f"sqlite:///{database_path.as_posix()}")
     monkeypatch.setenv("BOOK_UPLOAD_DIR", str(tmp_path / "books"))
+    monkeypatch.setenv("FIGURE_DIR", str(tmp_path / "figures"))
 
     get_settings.cache_clear()
     database.reset_engine_for_testing()

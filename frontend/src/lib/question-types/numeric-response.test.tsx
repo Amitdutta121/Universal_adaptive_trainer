@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { ReviewQuestionContent } from "@/app/courses/[courseId]/review/components/review-question-content";
 import type { QuestionDetail } from "@/lib/api/types";
 import {
   formatQuantity,
@@ -29,6 +30,7 @@ function served(
     question_type: "numeric_response",
     prompt: CONTENT.prompt,
     answer_hint: hint,
+    takes_unit: true,
   } as unknown as StudentQuestion;
 }
 
@@ -115,6 +117,25 @@ describe("numeric response answer input", () => {
   });
 });
 
+describe("numeric response without a unit", () => {
+  it("hides the unit box and the powers hint", () => {
+    const { AnswerInput } = ui();
+    const question = { ...served("Give a number."), takes_unit: false } as StudentQuestion;
+    render(<AnswerInput question={question} value="" onChange={() => {}} />);
+    expect(screen.getByLabelText("Number")).toBeTruthy();
+    expect(screen.queryByLabelText("Unit")).toBeNull();
+    expect(screen.queryByText(/m\^3/)).toBeNull();
+  });
+
+  it("keeps them when the question takes a unit", () => {
+    const { AnswerInput } = ui();
+    const question = { ...served(), takes_unit: true } as StudentQuestion;
+    render(<AnswerInput question={question} value="" onChange={() => {}} />);
+    expect(screen.getByLabelText("Unit")).toBeTruthy();
+    expect(screen.getByText(/m\^3/)).toBeTruthy();
+  });
+});
+
 describe("numeric response reviews", () => {
   it("formats the key and its tolerance", () => {
     expect(formatQuantity(CONTENT)).toBe("9.81 m/s^2");
@@ -145,10 +166,9 @@ describe("numeric response reviews", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("shows the instructor value, unit, tolerance, accepted units and explanation", () => {
-    const { AuthoringReview } = ui();
+  it("shows the instructor the student's key, then accepted units and explanation", () => {
     render(
-      <AuthoringReview
+      <ReviewQuestionContent
         {...authoringProps({ ...CONTENT, accepted_units: ["m/s^2", "cm/s^2"], sig_figs: 3 }, [
           {
             name: "numeric_value_not_in_prompt",
@@ -161,9 +181,8 @@ describe("numeric response reviews", () => {
         ])}
       />,
     );
-    expect(screen.getByText("9.81")).toBeTruthy();
-    expect(screen.getByText("m/s^2")).toBeTruthy();
-    expect(screen.getByText("within 1%")).toBeTruthy();
+    expect(screen.getByText("Correct answer: 9.81 m/s^2")).toBeTruthy();
+    expect(screen.getByText("Accepted within 1%.")).toBeTruthy();
     expect(screen.getByText("m/s^2, cm/s^2")).toBeTruthy();
     expect(screen.getByText("at least 3")).toBeTruthy();
     expect(screen.getByText("answer not stated")).toBeTruthy();

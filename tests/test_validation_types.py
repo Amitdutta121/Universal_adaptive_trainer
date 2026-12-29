@@ -137,8 +137,16 @@ def test_output_prediction_mismatch_evidence_is_bounded() -> None:
                 "reference_solution": "def add(a,b):\n    return a+b",
                 "tests": [{"assert": "assert add(1,2)==3"}],
             },
-            ["completion_reference_parses", "completion_stub_incomplete"],
-            ["Reference solution parses", "Starter code leaves something to complete"],
+            [
+                "completion_reference_keeps_starter",
+                "completion_reference_parses",
+                "completion_stub_incomplete",
+            ],
+            [
+                "Reference solution keeps the starter code",
+                "Reference solution parses",
+                "Starter code leaves something to complete",
+            ],
         ),
         (
             QuestionType.DEBUGGING,

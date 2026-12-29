@@ -18,19 +18,6 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.domain.enums import GuidanceLevel, TutorialRenderer
 
 
-class ContentKind(StrEnum):
-    """What a subtopic's material is mostly about; the composer matches it to ``fits``."""
-
-    #: What a piece of code does when it runs.
-    CODE = "code"
-    #: An idea or definition.
-    CONCEPT = "concept"
-    #: Steps or stages in order, or how ideas connect.
-    PROCESS = "process"
-    #: A common wrong belief and its correction.
-    MISCONCEPTION = "misconception"
-
-
 class RecipeInput(StrEnum):
     """What the generator hands the model besides the recipe's prompt."""
 
@@ -67,6 +54,8 @@ class TutorialRecipe(BaseModel):
     per-recipe stats key on it, so it is never renamed.
     """
 
+    #: ``extra`` stays ``ignore``: older files and stored YAML may still carry the removed
+    #: ``fits`` key (ADR-083).
     model_config = ConfigDict(frozen=True, use_enum_values=False)
 
     id: str = Field(min_length=1, max_length=100)
@@ -81,9 +70,8 @@ class TutorialRecipe(BaseModel):
     #: level and the chunk excerpts; the prompt says what to write and how. Empty only for a
     #: ``video_clip`` recipe, which calls no model.
     prompt: str = ""
-    #: The kinds of content this recipe teaches well; never empty.
-    fits: list[ContentKind] = Field(min_length=1)
-    #: The guidance levels this recipe can be written at; never empty.
+    #: The guidance levels this recipe can be written at; never empty. The student's mastery
+    #: picks a level, and only recipes listing it are shown.
     guidance_levels: list[GuidanceLevel] = Field(min_length=1)
     inputs: list[RecipeInput] = Field(default_factory=lambda: [RecipeInput.SUBTOPIC])
     tool: RecipeTool | None = None

@@ -147,7 +147,8 @@ function ReasonPicker({
         <Button
           variant="outline"
           aria-label="Reasons"
-          className="h-9 max-w-[16rem] justify-between font-normal"
+          size="sm"
+          className="max-w-[16rem] justify-between font-normal"
         >
           <span className="truncate">
             {value.length === 0 ? (
@@ -194,10 +195,6 @@ type ReviewVerdictBarProps = {
   difficulty: Difficulty;
   subtopicIds: number[];
   subtopicOptions: readonly SubtopicOption[];
-  difficultyConfirmed: boolean;
-  subtopicsConfirmed: boolean;
-  onConfirmDifficulty: () => void;
-  onConfirmSubtopics: () => void;
   comment: string;
   reasons: RejectionReason[];
   onReasonsChange: (value: RejectionReason[]) => void;
@@ -213,11 +210,43 @@ type ReviewVerdictBarProps = {
   audit?: boolean;
 };
 
+/** A two-way toggle button of the verdict row. */
+function DecisionButton({
+  active,
+  tone,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  tone: "ok" | "critical";
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant={active ? "default" : "outline"}
+      aria-pressed={active}
+      className={
+        active
+          ? tone === "ok"
+            ? "bg-[var(--review-ok)] text-white"
+            : "bg-[var(--review-critical)] text-white"
+          : ""
+      }
+      onClick={onClick}
+    >
+      {children}
+    </Button>
+  );
+}
+
 /**
- * The professor's verdict on one question: confirm or correct its difficulty and subtopics,
- * then accept or reject it (reject and edit take optional reasons and a one-line comment;
- * audit Agree is a reject, so it takes reasons too). Editing the question
- * itself stays available as a secondary action.
+ * The professor's verdict on one question, in one row. Difficulty and subtopics open on the
+ * judges' answers and are always sent; the professor touches them only to correct a judge.
+ * Reject and edit take optional reasons and a one-line comment (audit Agree is a reject, so
+ * it takes them too). Editing the question itself stays a secondary action.
  */
 export function ReviewVerdictBar({
   decision,
@@ -225,10 +254,6 @@ export function ReviewVerdictBar({
   difficulty,
   subtopicIds,
   subtopicOptions,
-  difficultyConfirmed,
-  subtopicsConfirmed,
-  onConfirmDifficulty,
-  onConfirmSubtopics,
   comment,
   reasons,
   onReasonsChange,
@@ -253,146 +278,102 @@ export function ReviewVerdictBar({
         : effectiveDecision === "edit"
           ? "Save edit and accept"
           : "Accept and continue";
+  const needsNote = audit || effectiveDecision === "reject" || effectiveDecision === "edit";
 
   return (
-    <div className="review-sticky rounded-[1rem] border px-5 py-4">
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-          <div className="flex items-center gap-2">
-            <span className="review-eyebrow">Difficulty</span>
-            <DifficultyControl value={difficulty} onChange={onDifficultyChange} />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={difficultyConfirmed}
-              onClick={onConfirmDifficulty}
-            >
-              {difficultyConfirmed ? "Difficulty confirmed" : "Confirm difficulty"}
-            </Button>
-          </div>
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="review-eyebrow">Topic</span>
-            <SubtopicPicker
-              options={subtopicOptions}
-              value={subtopicIds}
-              onChange={onSubtopicsChange}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={subtopicsConfirmed || subtopicIds.length === 0}
-              onClick={onConfirmSubtopics}
-            >
-              {subtopicsConfirmed ? "Subtopics confirmed" : "Confirm subtopics"}
-            </Button>
-          </div>
-        </div>
+    <div className="review-sticky rounded-[1rem] border px-4 py-2.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <DifficultyControl value={difficulty} onChange={onDifficultyChange} />
+        <SubtopicPicker options={subtopicOptions} value={subtopicIds} onChange={onSubtopicsChange} />
+        <span aria-hidden className="mx-1 hidden h-5 w-px bg-[var(--review-border)] sm:block" />
 
-        {!difficultyConfirmed || !subtopicsConfirmed ? (
-          <p className="text-[var(--review-muted)] text-xs">
-            Confirm or correct the difficulty and subtopics before submitting.
-          </p>
+        {audit ? (
+          <>
+            <DecisionButton
+              active={decision === "reject"}
+              tone="critical"
+              onClick={() => onDecisionChange("reject")}
+            >
+              Agree
+            </DecisionButton>
+            <DecisionButton
+              active={decision === "approve"}
+              tone="ok"
+              onClick={() => onDecisionChange("approve")}
+            >
+              Disagree
+            </DecisionButton>
+          </>
+        ) : (
+          <>
+            <DecisionButton
+              active={decision === "approve"}
+              tone="ok"
+              onClick={() => onDecisionChange("approve")}
+            >
+              Accept
+            </DecisionButton>
+            <DecisionButton
+              active={decision === "reject"}
+              tone="critical"
+              onClick={() => onDecisionChange("reject")}
+            >
+              Reject
+            </DecisionButton>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-pressed={decision === "edit"}
+              className={decision === "edit" ? "text-[var(--review-accent)]" : ""}
+              onClick={() => onDecisionChange(decision === "edit" ? "approve" : "edit")}
+            >
+              <Pencil className="size-3.5" />
+              {decision === "edit" ? "Stop editing" : "Edit question"}
+            </Button>
+          </>
+        )}
+
+        {effectiveDecision === "reject" || effectiveDecision === "edit" ? (
+          <ReasonPicker value={reasons} onChange={onReasonsChange} />
         ) : null}
 
-        <div className="flex flex-wrap items-center gap-2">
-          {audit ? (
-            <>
-              <Button
-                type="button"
-                variant={decision === "reject" ? "default" : "outline"}
-                aria-pressed={decision === "reject"}
-                className={decision === "reject" ? "bg-[var(--review-critical)] text-white" : ""}
-                onClick={() => onDecisionChange("reject")}
-              >
-                Agree
-              </Button>
-              <Button
-                type="button"
-                variant={decision === "approve" ? "default" : "outline"}
-                aria-pressed={decision === "approve"}
-                className={decision === "approve" ? "bg-[var(--review-ok)] text-white" : ""}
-                onClick={() => onDecisionChange("approve")}
-              >
-                Disagree
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                type="button"
-                variant={decision === "approve" ? "default" : "outline"}
-                aria-pressed={decision === "approve"}
-                className={decision === "approve" ? "bg-[var(--review-ok)] text-white" : ""}
-                onClick={() => onDecisionChange("approve")}
-              >
-                Accept
-              </Button>
-              <Button
-                type="button"
-                variant={decision === "reject" ? "default" : "outline"}
-                aria-pressed={decision === "reject"}
-                className={decision === "reject" ? "bg-[var(--review-critical)] text-white" : ""}
-                onClick={() => onDecisionChange("reject")}
-              >
-                Reject
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                aria-pressed={decision === "edit"}
-                className={decision === "edit" ? "text-[var(--review-accent)]" : ""}
-                onClick={() => onDecisionChange(decision === "edit" ? "approve" : "edit")}
-              >
-                <Pencil className="size-3.5" />
-                {decision === "edit" ? "Stop editing" : "Edit question"}
-              </Button>
-            </>
-          )}
+        {needsNote ? (
+          <Input
+            value={comment}
+            onChange={(event) => onCommentChange(event.target.value)}
+            placeholder={
+              audit
+                ? "Optional comment"
+                : effectiveDecision === "reject"
+                  ? "Why reject? (optional)"
+                  : "What did you change? (optional)"
+            }
+            aria-label="Comment"
+            className="h-8 min-w-48 flex-1"
+          />
+        ) : (
+          <div className="flex-1" />
+        )}
 
-          {effectiveDecision === "reject" || effectiveDecision === "edit" ? (
-            <ReasonPicker value={reasons} onChange={onReasonsChange} />
-          ) : null}
-
-          {audit || effectiveDecision === "reject" || effectiveDecision === "edit" ? (
-            <Input
-              value={comment}
-              onChange={(event) => onCommentChange(event.target.value)}
-              placeholder={
-                audit
-                  ? "Optional comment"
-                  : effectiveDecision === "reject"
-                    ? "Why reject? (optional)"
-                    : "What did you change? (optional)"
-              }
-              aria-label="Comment"
-              className="h-9 min-w-56 flex-1"
-            />
-          ) : (
-            <div className="flex-1" />
-          )}
-
-          <Button onClick={onSubmit} disabled={!canSubmit || isSubmitting}>
-            {submitLabel}
-            <span className="review-kbd">Enter</span>
+        <Button size="sm" onClick={onSubmit} disabled={!canSubmit || isSubmitting}>
+          {submitLabel}
+          <span className="review-kbd">Enter</span>
+        </Button>
+        {onSkip && !audit ? (
+          // Not disabled while a review saves: saving makes no model call, and the
+          // professor may move on before it lands.
+          <Button size="sm" variant="outline" onClick={onSkip}>
+            Skip
+            <ChevronRight className="size-4" />
           </Button>
-          {onSkip && !audit ? (
-            // Not disabled while a review saves: saving makes no model call, and the
-            // professor may move on before it lands.
-            <Button variant="outline" onClick={onSkip}>
-              Skip
-              <ChevronRight className="size-4" />
-            </Button>
-          ) : null}
-        </div>
-        {effectiveDecision === "edit" && !canSubmit ? (
-          <p className="text-[var(--review-muted)] text-xs">
-            Change the prompt, solution or tests above to save an edit.
-          </p>
         ) : null}
       </div>
+      {effectiveDecision === "edit" && !canSubmit ? (
+        <p className="mt-1.5 text-[var(--review-muted)] text-xs">
+          Change the prompt, solution or tests above to save an edit.
+        </p>
+      ) : null}
     </div>
   );
 }

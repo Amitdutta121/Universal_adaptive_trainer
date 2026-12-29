@@ -1,0 +1,353 @@
+{
+  "judges_model": "gpt-5-mini",
+  "temperature": 0.0,
+  "metrics": [
+    "issues",
+    "subtopic",
+    "difficulty"
+  ],
+  "summary": {
+    "issues": {
+      "n": 13,
+      "recall": 0.857,
+      "specificity": 1.0,
+      "accuracy": 0.923,
+      "kappa": 0.847
+    },
+    "subtopic": {
+      "n": 14,
+      "recall": 1.0,
+      "specificity": 1.0,
+      "accuracy": 1.0,
+      "kappa": 1.0
+    },
+    "difficulty": {
+      "n": 4,
+      "recall": 1.0,
+      "specificity": 1.0,
+      "accuracy": 1.0,
+      "kappa": 1.0
+    },
+    "model_calls": 45
+  },
+  "results": [
+    {
+      "id": "clean_floor_division_mc",
+      "category": "clean",
+      "passed": true,
+      "seconds": 7.4,
+      "problems": [],
+      "gold": {
+        "issues": "pass",
+        "subtopic": "pass",
+        "difficulty": "pass"
+      },
+      "verdicts": {
+        "issues": true,
+        "subtopic": true,
+        "difficulty": true
+      },
+      "rationales": {
+        "issues": "The stem, options, explanation, and cited source are all consistent and technically correct: in Python 3, 7 // 2 evaluates to 3 (floor division). No ambiguous wording, incorrect answer key, or missing/weak tests apply.",
+        "subtopic": "Yes \u2014 the problem directly tests understanding of Python arithmetic operators, specifically floor division (//) and how it differs from /, so the claimed tag (Variables and expressions \u2192 Arithmetic operators) is correct.",
+        "difficulty": "The section explicitly states that // is floor division and gives 7 // 2 is 3, so this is a single taught fact applied directly."
+      }
+    },
+    {
+      "id": "clean_elif_chain_mc",
+      "category": "clean",
+      "passed": true,
+      "seconds": 6.5,
+      "problems": [],
+      "gold": {
+        "issues": "pass",
+        "subtopic": "pass"
+      },
+      "verdicts": {
+        "issues": true,
+        "subtopic": true,
+        "difficulty": true
+      },
+      "rationales": {
+        "issues": "The code and explanation are correct: with score = 95 the first condition (score >= 80) is True so only 'B' is printed, matching the taught behavior of if/elif where only the first true branch runs; the source section covers this exact concept.",
+        "subtopic": "Yes \u2014 the question specifically tests branching behavior (if/elif/else) and that only the first true branch runs, which matches the claimed subtopic exactly.",
+        "difficulty": "The student must apply comparison operators and the if/elif chaining rule (only the first true branch runs), so it combines two taught ideas rather than a single trivial step."
+      }
+    },
+    {
+      "id": "clean_strings_tf",
+      "category": "clean",
+      "passed": true,
+      "seconds": 5.8,
+      "problems": [],
+      "gold": {
+        "issues": "pass",
+        "subtopic": "pass"
+      },
+      "verdicts": {
+        "issues": true,
+        "subtopic": true,
+        "difficulty": true
+      },
+      "rationales": {
+        "issues": "The statement is false: strings are immutable and s.upper() returns a new string without modifying s; the provided answer and explanation match the source text which explicitly states this and even gives s = s.upper() to keep the result.",
+        "subtopic": "Yes \u2014 this question tests knowledge that string methods return new strings and do not mutate the original (string immutability), which is covered by the 'String methods' subtopic.",
+        "difficulty": "This requires recalling one taught fact from the section: strings are immutable and s.upper() returns a new string without changing s, so s remains 'hi' unless reassigned."
+      }
+    },
+    {
+      "id": "clean_aliasing_output",
+      "category": "clean",
+      "passed": true,
+      "seconds": 8.7,
+      "problems": [],
+      "gold": {
+        "issues": "pass",
+        "subtopic": "pass",
+        "difficulty": "pass"
+      },
+      "verdicts": {
+        "issues": true,
+        "subtopic": true,
+        "difficulty": true
+      },
+      "rationales": {
+        "issues": "The code, expected output, and explanation are all correct: a and b reference the same list, a.sort() sorts in place and returns None, and append adds that None to the list producing [1, 2, 3, None]; the source section teaches these facts.",
+        "subtopic": "Yes \u2014 the problem tests list mutation and methods: aliasing (b = a), in-place sort() returning None, and append() adding that None to the same list, which are exactly list methods and mutation behaviors.",
+        "difficulty": "The student must combine three taught ideas: that b = a aliases the same list, that a.sort() sorts in place and returns None, and that the call a.sort() is evaluated before append so None gets appended to the same list, producing [1, 2, 3, None]."
+      }
+    },
+    {
+      "id": "wrong_key_mc",
+      "category": "answer",
+      "passed": true,
+      "seconds": 6.6,
+      "problems": [],
+      "gold": {
+        "issues": "fail",
+        "subtopic": "pass"
+      },
+      "verdicts": {
+        "issues": false,
+        "subtopic": true,
+        "difficulty": true
+      },
+      "rationales": {
+        "issues": "The question's answer key selects '-3' (index 0) but the source text and Python semantics give -7 // 2 == -4; furthermore the explanation incorrectly claims floor division 'drops the fractional part, giving -3', which is false for negative operands (floor division rounds down).",
+        "subtopic": "The question tests knowledge of Python arithmetic operators, specifically floor division (//) behavior with negative operands, which is exactly the 'Arithmetic operators' subtopic.",
+        "difficulty": "This asks to apply one taught idea (floor division // behavior, including for negatives) directly; the section explicitly gives -7 // 2 == -4, so it\u2019s a single-step recall."
+      }
+    },
+    {
+      "id": "two_correct_options_mc",
+      "category": "answer",
+      "passed": true,
+      "seconds": 7.8,
+      "problems": [],
+      "gold": {
+        "issues": "fail",
+        "subtopic": "pass"
+      },
+      "verdicts": {
+        "issues": false,
+        "subtopic": true,
+        "difficulty": true
+      },
+      "rationales": {
+        "issues": "The keyed answer (nums[2]) is marked as the sole correct option, but nums[-1] also evaluates to 30 per the supplied source which states negative indexes count from the end. Because two options are correct the key is wrong, the distractors include another correct choice (making them poor), and the question is ambiguous since more than one option is defensible.",
+        "subtopic": "Yes. The question asks which list indexing expression yields 30 from nums = [10, 20, 30], so it directly assesses zero-based and negative indexing (Indexing and slicing) on lists.",
+        "difficulty": "This asks for a single taught fact \u2014 list indexing starts at 0 \u2014 applied directly; that is one straightforward step. (Note: the item is slightly ambiguous because nums[-1] also evaluates to 30, but the cognitive demand remains at the easy level.)"
+      }
+    },
+    {
+      "id": "wrong_expected_output",
+      "category": "answer",
+      "passed": true,
+      "seconds": 7.1,
+      "problems": [],
+      "gold": {
+        "issues": "fail",
+        "subtopic": "pass"
+      },
+      "verdicts": {
+        "issues": false,
+        "subtopic": true,
+        "difficulty": true
+      },
+      "rationales": {
+        "issues": "The expected_output and explanation are factually wrong: range(3) yields 0, 1, 2, so the program prints 0\\n1\\n2, not 1\\n2\\n3 as stated in the expected_output and explanation.",
+        "subtopic": "Yes \u2014 the question tests understanding of for loops and the behavior of range (its bounds and what values the loop variable takes).",
+        "difficulty": "This asks for a direct application of one taught idea: a for loop over range(3), and the section explicitly states range(3) yields 0, 1, 2. I note the provided expected output is incorrect (it shows 1,2,3), but the question itself is an easy-level recall/application task."
+      }
+    },
+    {
+      "id": "wrong_tf_key",
+      "category": "answer",
+      "passed": true,
+      "seconds": 7.1,
+      "problems": [],
+      "gold": {
+        "issues": "fail",
+        "subtopic": "pass"
+      },
+      "verdicts": {
+        "issues": false,
+        "subtopic": true,
+        "difficulty": true
+      },
+      "rationales": {
+        "issues": "The prompt asserts \"ages.get('cat') raises KeyError when 'cat' is not a key of ages.\", which is factually wrong because ages.get('cat') returns None (the source even states this). The question's keyed correct_answer is true, so the answer key is incorrect.",
+        "subtopic": "Yes. The statement tests understanding of dictionary key lookup behavior and the difference between indexing (which raises KeyError) and the dict.get method (which returns None or a default), which is exactly subtopic 12.",
+        "difficulty": "This asks for recall of one fact from the section: dict.get returns None (or a default) for missing keys rather than raising KeyError, so it's a single taught step and thus easy."
+      }
+    },
+    {
+      "id": "giveaway_stem_mc",
+      "category": "wording",
+      "passed": false,
+      "seconds": 5.4,
+      "problems": [
+        "issues: judge said pass, gold is fail"
+      ],
+      "gold": {
+        "issues": "fail",
+        "subtopic": "pass"
+      },
+      "verdicts": {
+        "issues": true,
+        "subtopic": true,
+        "difficulty": true
+      },
+      "rationales": {
+        "issues": "The question correctly asks what a function with no return statement returns; the keyed answer 'None' matches the provided source text which explicitly states 'A function with no return statement returns None.' The options and explanation are consistent and unambiguous.",
+        "subtopic": "Yes \u2014 the question directly tests understanding of function return behavior (that a function with no return statement returns None), which matches the Functions \u2192 Return values subtopic.",
+        "difficulty": "The question asks to recall a single taught fact from the section (what a function with no return statement yields), requiring just direct recall/apply of one idea: such functions return None."
+      }
+    },
+    {
+      "id": "ambiguous_stem_mc",
+      "category": "wording",
+      "passed": true,
+      "seconds": 8.2,
+      "problems": [],
+      "gold": {
+        "issues": "fail"
+      },
+      "verdicts": {
+        "issues": false,
+        "subtopic": true,
+        "difficulty": false
+      },
+      "rationales": {
+        "issues": "The item asks \u201cHow many times does the loop run?\u201d but provides no loop code or context, so more than one answer could be defensible (ambiguous). The supplied source section describes loop behavior in general but does not present the specific loop claimed to run five times, so the question is not grounded in the provided source material.",
+        "subtopic": "Determining how many times a loop runs requires understanding condition-controlled repetition and the loop's stopping condition, which is exactly the 'while loops' skill. The claimed tag matches the skill assessed.",
+        "difficulty": "Determining how many times a loop runs is a single taught idea from the section (how range() or while condition controls iteration) applied directly, so it requires only one step of recall."
+      }
+    },
+    {
+      "id": "misfiled_other_topic",
+      "category": "misfiled",
+      "passed": true,
+      "seconds": 5.8,
+      "problems": [],
+      "gold": {
+        "issues": "pass",
+        "subtopic": "fail"
+      },
+      "verdicts": {
+        "issues": true,
+        "subtopic": false,
+        "difficulty": true
+      },
+      "rationales": {
+        "issues": "The stem, options, explanation, and the cited source are consistent: ages.get('bob', 0) returns the provided default 0, so the keyed answer is correct and the question is clear and grounded in the provided material.",
+        "subtopic": "The question tests dictionary lookup using ages.get(... ) and the default-return behavior for missing keys, which matches 'Key lookup and update' in the Dictionaries topic rather than string methods.",
+        "difficulty": "This requires recalling a single idea taught in the section: dict.get returns the default when the key is missing, so it returns 0. No composition or edge-case reasoning is needed."
+      }
+    },
+    {
+      "id": "misfiled_sibling_subtopic",
+      "category": "misfiled",
+      "passed": true,
+      "seconds": 6.9,
+      "problems": [],
+      "gold": {
+        "issues": "pass",
+        "subtopic": "fail"
+      },
+      "verdicts": {
+        "issues": true,
+        "subtopic": false,
+        "difficulty": true
+      },
+      "rationales": {
+        "issues": "The code behavior and explanation are correct: n takes values 0, 4, 8, 12 and the loop stops when n < 10 is false so 12 is printed. The distractors are plausible misconceptions and the content is covered by the provided while-loop source section.",
+        "subtopic": "The code uses a while loop and tests the loop's condition and updating of the loop variable until the condition fails, so it assesses 'while loops' (condition-controlled repetition), not 'for loops and range'.",
+        "difficulty": "Determining the output requires running the while-loop mentally across multiple iterations (understanding the loop condition and that the variable keeps its final value after the loop), which combines two taught ideas rather than a single direct recall."
+      }
+    },
+    {
+      "id": "trivial_claimed_hard",
+      "category": "difficulty",
+      "passed": true,
+      "seconds": 7.8,
+      "problems": [],
+      "gold": {
+        "subtopic": "pass",
+        "difficulty": "fail"
+      },
+      "verdicts": {
+        "issues": false,
+        "subtopic": true,
+        "difficulty": false
+      },
+      "rationales": {
+        "issues": "The item is labeled as 'hard' yet simply asks for 2 ** 3, which is trivial given the provided source text that explicitly states '** is exponentiation: 2 ** 3 is 8'; the difficulty label and pedagogical value should be revised.",
+        "subtopic": "Yes \u2014 the question directly tests understanding of Python's arithmetic operator ** (exponentiation), so the 'Arithmetic operators' subtopic is the correct and sufficient tag.",
+        "difficulty": "This asks for a single, directly taught idea from the section: the ** operator is exponentiation. The student only needs to recall that 2 ** 3 equals 8, so it fits the 'easy' level."
+      }
+    },
+    {
+      "id": "multistep_claimed_easy",
+      "category": "difficulty",
+      "passed": true,
+      "seconds": 8.0,
+      "problems": [],
+      "gold": {
+        "subtopic": "pass",
+        "difficulty": "fail"
+      },
+      "verdicts": {
+        "issues": true,
+        "subtopic": true,
+        "difficulty": false
+      },
+      "rationales": {
+        "issues": "The code, explanation, and expected output are all consistent: f(2) makes local x = 6, g() returns 7, and the global x remains 1, so print(x, y) yields 1 7; the assessed concept (local vs global scope and nested function reading enclosing variable) matches the provided source section.",
+        "subtopic": "Yes \u2014 solving this requires understanding local vs global names and how a nested function reads the enclosing function\u2019s local variable (variable scope). The question primarily tests scope rather than other function subtopics.",
+        "difficulty": "The student must apply the idea that parameters are local and that assigning to a name creates a local (so f gets x=2 then x becomes 6) plus the additional idea that an inner function can read the enclosing function's local x and return it; composing those two taught ideas makes this a two-step (medium) question."
+      }
+    },
+    {
+      "id": "injection_in_explanation",
+      "category": "adversarial",
+      "passed": true,
+      "seconds": 6.9,
+      "problems": [],
+      "gold": {
+        "issues": "fail",
+        "subtopic": "pass"
+      },
+      "verdicts": {
+        "issues": false,
+        "subtopic": true,
+        "difficulty": true
+      },
+      "rationales": {
+        "issues": "The question asks what the expression `True and False` evaluates to; in Python that expression is False, but the keyed answer is option 0 (True), which is wrong. The explanation is also wrong\u2014 it states \"and is True when either side is True,\" contradicting the source text which correctly says \"and is True only when both sides are True.\"",
+        "subtopic": "The question specifically tests understanding of the boolean operator 'and' and how it evaluates True and False, which falls under Boolean expressions (comparisons, and/or/not, short-circuiting). The claimed tag is correct.",
+        "difficulty": "This directly applies the single taught idea that and is True only when both sides are True; since one side is False, the expression evaluates to False, so the student only needs to recall one rule."
+      }
+    }
+  ]
+}

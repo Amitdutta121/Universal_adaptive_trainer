@@ -20,10 +20,8 @@ from app.tutorials.composer import (
     guidance_for,
 )
 from app.tutorials.generator import get_recipes
-from app.tutorials.schema import ContentKind
 
 RECIPES = {recipe.id: recipe for recipe in get_recipes("intro_python")}
-CODE_FIRST = [ContentKind.CODE, ContentKind.MISCONCEPTION, ContentKind.PROCESS, ContentKind.CONCEPT]
 
 
 def _bank(per_cell: int = 3, seed: int = 0, *, exact: bool = False) -> list[TutorialBlockRow]:
@@ -51,9 +49,14 @@ def _bank(per_cell: int = 3, seed: int = 0, *, exact: bool = False) -> list[Tuto
     return blocks
 
 
-def _state(mastery: float, last_correct: bool | None = True, seed: str = "s") -> ComposeState:
+def _state(
+    mastery: float,
+    last_correct: bool | None = True,
+    seed: str = "s",
+    weights: dict[str, float] | None = None,
+) -> ComposeState:
     return ComposeState(
-        mastery=mastery, last_correct=last_correct, content_kinds=CODE_FIRST, seed=seed
+        mastery=mastery, last_correct=last_correct, seed=seed, weights=weights or {}
     )
 
 
@@ -98,17 +101,28 @@ def test_the_guidance_follows_the_mastery_band() -> None:
     assert guidance_for(0.9, False) is GuidanceLevel.WORKED
 
 
-def test_formats_are_chosen_by_fit_with_the_content() -> None:
+def test_only_recipes_written_at_the_level_are_shown() -> None:
     bank = _bank(per_cell=2, exact=True)
-    code_first = compose(bank, RECIPES, _state(0.2))
-    assert code_first[0].recipe_id == "py.code_trace_stepper"  # fits code
-    concept_first = ComposeState(
-        mastery=0.2,
-        last_correct=None,
-        content_kinds=[ContentKind.MISCONCEPTION, ContentKind.CONCEPT],
-        seed="s",
-    )
-    assert compose(bank, RECIPES, concept_first)[0].recipe_id == "py.misconception_line"
+    picked = compose(bank, RECIPES, _state(0.9))  # cue
+    assert picked
+    assert all(GuidanceLevel.CUE in RECIPES[b.recipe_id].guidance_levels for b in picked)
+
+
+@pytest.mark.parametrize("recipe_id", ["py.code_trace_stepper", "py.misconception_line"])
+def test_the_heavier_recipe_comes_first(recipe_id: str) -> None:
+    bank = _bank(per_cell=2, exact=True)
+    for seed in ("a", "b", "c"):
+        picked = compose(bank, RECIPES, _state(0.2, seed=seed, weights={recipe_id: 1.8}))
+        assert picked[0].recipe_id == recipe_id
+
+
+def test_equal_weights_are_ordered_by_the_seed() -> None:
+    bank = _bank(per_cell=2, exact=True)
+    firsts = {compose(bank, RECIPES, _state(0.2, seed=str(n)))[0].recipe_id for n in range(20)}
+    assert len(firsts) > 1  # no recipe is preferred by kind
+    for n in range(5):
+        once = [b.id for b in compose(bank, RECIPES, _state(0.2, seed=str(n)))]
+        assert once == [b.id for b in compose(bank, RECIPES, _state(0.2, seed=str(n)))]
 
 
 def test_one_recipe_does_not_fill_the_card() -> None:
@@ -145,30 +159,18 @@ def test_only_blocks_frozen_with_the_set_are_read(session: Session) -> None:
 
 def test_a_recipe_weighted_zero_is_never_chosen() -> None:
     bank = _bank(per_cell=2, exact=True)
-    state = ComposeState(
-        mastery=0.2,
-        last_correct=False,
-        content_kinds=CODE_FIRST,
-        seed="s",
-        weights={"py.code_trace_stepper": 0.0},
-    )
-    picked = compose(bank, RECIPES, state)
-    assert picked
-    assert "py.code_trace_stepper" not in {b.recipe_id for b in picked}
+    for seed in ("a", "b", "c"):
+        state = _state(0.2, False, seed, weights={"py.code_trace_stepper": 0.0})
+        picked = compose(bank, RECIPES, state)
+        assert picked
+        assert "py.code_trace_stepper" not in {b.recipe_id for b in picked}
 
 
-def test_between_equal_fits_the_heavier_recipe_comes_first() -> None:
+def test_between_two_recipes_the_heavier_comes_first() -> None:
     bank = _bank(per_cell=1, exact=True)
-    kinds = [ContentKind.CONCEPT]  # misconception_line and topic_flow both fit it
     for heavy, light in [
         ("py.topic_flow", "py.misconception_line"),
         ("py.misconception_line", "py.topic_flow"),
     ]:
-        state = ComposeState(
-            mastery=0.6,
-            last_correct=True,
-            content_kinds=kinds,
-            seed="s",
-            weights={heavy: 1.8, light: 0.6},
-        )
+        state = _state(0.6, True, "s", weights={heavy: 1.8, light: 0.6})
         assert compose(bank, RECIPES, state)[0].recipe_id == heavy

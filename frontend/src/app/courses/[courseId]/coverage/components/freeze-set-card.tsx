@@ -52,10 +52,10 @@ export function FreezeSetCard({
 
   if (liveReport.curriculum_version_id === null) {
     return (
-      <DisabledCard title="No curriculum is approved">
+      <DisabledCard title="No syllabus is approved">
         Approve one on the{" "}
         <CourseLink href="/curriculum" className="underline">
-          Curriculum
+          Syllabus
         </CourseLink>{" "}
         page first.
       </DisabledCard>

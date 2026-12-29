@@ -13,7 +13,8 @@ import { QueryError } from "@/components/query-state";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { PromptText } from "@/components/prompt-text";
+import { QuestionBody } from "@/components/question-body";
+import { asStimulus } from "@/components/stimulus/as-stimulus";
 import {
   Table,
   TableBody,
@@ -97,11 +98,16 @@ export default async function QuestionDetailPage(props: PageProps<"/courses/[cou
         <CardHeader>
           <CardTitle className="text-base">Prompt</CardTitle>
           <CardDescription>
-            {question.question_type ?? "unclassified"} - {question.kind}
+            {question.blueprint_id ?? question.question_type ?? "unclassified"} - {question.kind}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <PromptText text={question.prompt} className="text-sm" />
+          <QuestionBody
+            prompt={question.prompt}
+            stimulus={asStimulus(detail.content?.stimulus)}
+            figure={question.figure}
+            promptClassName="text-sm"
+          />
           {detail.reference_solution ? (
             <>
               <Separator />

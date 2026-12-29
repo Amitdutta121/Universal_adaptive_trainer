@@ -8,6 +8,7 @@ import {
   ChevronsUpDown,
   LayoutDashboard,
   LogOut,
+  MessageSquare,
   Moon,
   SlidersHorizontal,
   Sun,
@@ -15,7 +16,7 @@ import {
 } from "lucide-react";
 import type { Route } from "next";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import { Fragment, useEffect, useState } from "react";
 import { SettingsDialog } from "@/app/settings/settings-screen";
@@ -48,21 +49,26 @@ import {
   SidebarMenuSubItem,
   SidebarSeparator,
 } from "@/components/ui/sidebar";
-import { useCourse, useCourses, useCurrentUser, useHealth, useLogout } from "@/lib/api/queries";
+import { useSignOut } from "@/lib/api/auth";
+import { useCourse, useCourses, useCurrentUser, useHealth } from "@/lib/api/queries";
 import { SetupProgress } from "@/components/course-setup/setup-progress";
 import { courseIdFromPath, coursePath } from "@/lib/course";
+import { BASE_PATH } from "@/lib/env";
 import { NAV_SECTIONS, type NavSection } from "@/lib/navigation";
 
 type AppTheme = "light" | "dark" | "system";
 
 /** The course dashboard, relative to the open course (`app/courses/[courseId]/dashboard`). */
 const DASHBOARD_PATH = "/dashboard";
+/** The course assistant's own page (`app/courses/[courseId]/assistant`). */
+const ASSISTANT_PATH = "/assistant";
 
 /** Presentational grouping only — every key still comes from the single `NAV_SECTIONS` source of truth. */
 const NAV_GROUPS: ReadonlyArray<{ label: string; keys: readonly string[] }> = [
   { label: "Content Pipeline", keys: ["books", "curriculum", "tutorials", "questions"] },
   { label: "Calibration", keys: ["review", "coverage", "judges"] },
   { label: "Adaptive Training", keys: ["classrooms", "roster", "students"] },
+  { label: "Quiz", keys: ["quizzes"] },
 ];
 
 function sectionsFor(keys: readonly string[]): NavSection[] {
@@ -100,7 +106,7 @@ function CourseSwitcher({ courseId, sectionPath }: { courseId: number; sectionPa
     if (otherId === courseId) return;
     // A full load, not a client push: query keys do not name a course, so a
     // fresh document is what guarantees nothing of this course's data lingers.
-    window.location.assign(coursePath(otherId, sectionPath));
+    window.location.assign(BASE_PATH + coursePath(otherId, sectionPath));
   };
 
   return (
@@ -252,14 +258,8 @@ function SettingsLink() {
 }
 
 function AccountFooter() {
-  const router = useRouter();
   const currentUser = useCurrentUser();
-  const logout = useLogout();
-
-  const signOut = async () => {
-    await logout.mutateAsync();
-    router.push("/login" as Route);
-  };
+  const { visible: canSignOut, pending, signOut } = useSignOut();
 
   const email = currentUser.data?.email ?? "";
   const initial = email.trim().charAt(0).toUpperCase() || "?";
@@ -272,17 +272,19 @@ function AccountFooter() {
       <span className="app-sidebar-account-email" title={email}>
         {email}
       </span>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="app-sidebar-account-signout"
-        disabled={logout.isPending}
-        onClick={() => void signOut()}
-        title="Sign out"
-      >
-        <LogOut className="size-3.5" />
-        <span className="sr-only">Sign out</span>
-      </Button>
+      {canSignOut ? (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="app-sidebar-account-signout"
+          disabled={pending}
+          onClick={() => void signOut()}
+          title="Sign out"
+        >
+          <LogOut className="size-3.5" />
+          <span className="sr-only">Sign out</span>
+        </Button>
+      ) : null}
     </div>
   );
 }
@@ -334,6 +336,19 @@ export function AppSidebar() {
                       <Link href={href(DASHBOARD_PATH)}>
                         <LayoutDashboard />
                         <span>Dashboard</span>
+                      </Link>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                  <SidebarMenuItem>
+                    <SidebarMenuButton
+                      asChild
+                      isActive={pathname === ASSISTANT_PATH}
+                      tooltip="Assistant"
+                      className="text-[13px]"
+                    >
+                      <Link href={href(ASSISTANT_PATH)}>
+                        <MessageSquare />
+                        <span>Assistant</span>
                       </Link>
                     </SidebarMenuButton>
                   </SidebarMenuItem>

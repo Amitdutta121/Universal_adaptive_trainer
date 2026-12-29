@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { ReviewQuestionContent } from "@/app/courses/[courseId]/review/components/review-question-content";
 import type { QuestionDetail } from "@/lib/api/types";
 import { equationResponse } from "./equation-response";
 import type { AuthoringReviewProps, QuestionContent, StudentQuestion } from "./registry";
@@ -89,12 +90,10 @@ describe("equationResponse", () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it("gives the instructor the key, the variables, the explanation and the leak check", () => {
-    const { AuthoringReview } = equationResponse;
-    render(<AuthoringReview {...authoringProps(CONTENT, true)} />);
+  it("gives the instructor the student's key, the explanation and the leak check", () => {
+    render(<ReviewQuestionContent {...authoringProps(CONTENT, true)} />);
     expect(screen.getByText("m*v^2/2")).toBeInTheDocument();
-    expect(screen.getByText("m")).toBeInTheDocument();
-    expect(screen.getByText("v")).toBeInTheDocument();
+    expect(screen.getByText("m, v")).toBeInTheDocument();
     expect(screen.getByText(CONTENT.explanation as string)).toBeInTheDocument();
     expect(screen.getByText("not stated in the prompt")).toBeInTheDocument();
     expect(screen.getByText("All supported functions are allowed.")).toBeInTheDocument();

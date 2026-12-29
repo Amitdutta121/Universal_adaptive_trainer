@@ -43,6 +43,21 @@ Azure OpenAI or a local model.
 - Works with intro Python, physics, machine learning and biology courses out of the box,
   or any subject you define.
 
+### Adaptive rules
+
+Each topic's mastery is a BKT probability from 0 to 1.
+
+| Mastery | What the student gets |
+|---|---|
+| below 0.45 | easy questions |
+| 0.45 up to 0.85 | medium questions |
+| 0.85 or higher | hard questions |
+| 0.95 or higher | topic is done; the student moves to the next topic (reached only by answering a hard question right) |
+
+Set in [`app/domain/mastery.py`](app/domain/mastery.py) (`LOW_MASTERY_CEILING`,
+`MEDIUM_MASTERY_CEILING`, `TOPIC_ADVANCE_CEILING`). How these were chosen:
+[docs/ADAPTIVE_TUNING_README.md](docs/ADAPTIVE_TUNING_README.md).
+
 <p align="center">
   <img src="docs/images/demo.webp" alt="Product tour recorded in the running app: uploading a book, the curriculum of topics and subtopics, creating a tutorial recipe that AI drafts and writes examples for from the book, the verified question bank, reviewing questions with AI judges, and a student getting live tutorials and adaptive questions as their mastery changes" width="900">
   <br>
@@ -94,6 +109,10 @@ pnpm vitest run
 
 Tests that call a real model are skipped by default because they cost money. Run them with
 `pytest -m integration`.
+
+Each LLM component (curriculum drafting, question generation, the judges, tutorials and the
+course-setup agent) has its own eval against fixed cases; methods, latest results and the
+failures they found are in [docs/EVALS.md](docs/EVALS.md).
 
 ## Built with
 

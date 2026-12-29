@@ -20,6 +20,8 @@ from app.domain.enums import QuestionType
 
 #: The answer as the student typed it -> the answer in the grader's convention.
 AnswerRewrite = Callable[[str], str]
+#: The answer as the student typed it -> why it is rejected before grading, or ``None``.
+AnswerCheck = Callable[[str], str | None]
 
 
 @dataclass(frozen=True)
@@ -27,6 +29,9 @@ class GradingPlan:
     capability: str
     spec: dict[str, Any]
     rewrite_answer: AnswerRewrite
+    #: A type's own rule the answer must meet before it is graded at all (code completion:
+    #: keep the starter code). A rejected answer scores 0 with the returned reason as feedback.
+    check_answer: AnswerCheck | None = None
 
 
 class Unmarkable(Exception):
@@ -48,3 +53,22 @@ def plan_for(question_type: QuestionType, content: dict, tests: object = None) -
     except KeyError as error:
         raise Unmarkable(f"no grading is defined for {question_type!r}") from error
     return module.grading_plan(content, tests)
+
+
+def plan_for_blueprint(blueprint_id: str, content: dict, tests: object = None) -> GradingPlan:
+    """The capability, spec and answer rewrite for one stored blueprint question (ADR-086),
+    from its blueprint's response module.
+
+    Raises:
+        Unmarkable: the content is missing what the response needs, or the blueprint is not
+            registered.
+    """
+    from app.assessment.blueprints import get_blueprint, response_options
+    from app.responses import get_response
+
+    try:
+        blueprint = get_blueprint(blueprint_id)
+    except KeyError as error:
+        raise Unmarkable(f"no blueprint {blueprint_id!r} is registered") from error
+    response = get_response(blueprint.response)
+    return response.grading_plan(content, tests, response_options(blueprint))

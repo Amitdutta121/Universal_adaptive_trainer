@@ -43,9 +43,8 @@ from app.subjects import SubjectProfile
 from app.tutorials.approval import initial_status
 from app.tutorials.generator import BlockRequest, get_recipes, write_block
 from app.tutorials.html_check import HtmlCheckUnavailable, check_html_block
-from app.tutorials.renderers import payload_problems
+from app.tutorials.renderers import payload_problems, renderer_guide
 from app.tutorials.schema import (
-    ContentKind,
     RecipeCheck,
     RecipeInput,
     RecipeTool,
@@ -69,6 +68,10 @@ def _problems(recipe: TutorialRecipe) -> list[str]:
         problems.append("the trace_matches check needs the python_trace tool")
     if RecipeCheck.HTML_LOADS in recipe.checks and recipe.renderer is not TutorialRenderer.HTML:
         problems.append("the html_loads check needs the html renderer")
+    if recipe.renderer is TutorialRenderer.HTML and RecipeCheck.HTML_LOADS not in recipe.checks:
+        problems.append("an html recipe must list the html_loads check")
+    if recipe.tool is RecipeTool.PYTHON_TRACE and GuidanceLevel.CUE in recipe.guidance_levels:
+        problems.append("the code stepper has no cue form; list worked and faded only")
     if RecipeInput.CODE in recipe.inputs and recipe.tool is not RecipeTool.PYTHON_TRACE:
         problems.append("only a python_trace recipe takes code as an input")
     return problems
@@ -300,7 +303,6 @@ class RecipeDraft(BaseModel):
     summary: str = Field(description="One sentence on what the student sees")
     renderer: TutorialRenderer
     prompt: str = Field(description="Instructions to the block writer; empty only for video_clip")
-    fits: list[ContentKind]
     guidance_levels: list[GuidanceLevel]
     inputs: list[RecipeInput]
     tool: RecipeTool | None = None
@@ -321,35 +323,37 @@ class RecipeDraft(BaseModel):
         )
 
 
-DRAFT_SYSTEM = """\
+DRAFT_SYSTEM = f"""\
 You design tutorial recipes for an adaptive tutoring system. A recipe is a reusable way of
 teaching one kind of content. For every subtopic of a course, a block writer model is given the
 recipe's prompt, the subtopic, a guidance level and excerpts of the course book, and writes one
 short block that a trusted renderer draws for a student.
 
-Renderers and what the block writer must produce for each:
-- markdown: Markdown text (code fences allowed).
-- mermaid: Mermaid diagram source plus a one-sentence caption.
-- chartjs: a Chart.js spec (bar, line, pie, doughnut or scatter; labels and datasets of numbers)
-  plus a caption.
-- html: a self-contained HTML page with inline CSS and JS. It runs sandboxed with no network, so
-  no external scripts, fonts or images.
-- video_clip: no writer at all; the system picks the course video's stretch for the subtopic.
-  A video_clip recipe has tool video_clip and an empty prompt.
+How each renderer really works (the writer answers in the renderer's fixed structure, so the
+prompt never names fields, keys or output formats, and never asks for anything a renderer cannot
+show):
+{renderer_guide()}
 
-Tools: python_trace runs a short Python program the writer produces and shows a line-by-line
-stepper of the real run; it needs renderer html, and may take code as an input. Never ask the
-writer to invent program output: only python_trace shows real runs.
-Checks: html_loads (html renderer: loads the page headless, a console error fails it) and
-trace_matches (python_trace only: the stepper must show the recorded steps).
+When the professor names a tutorial form (markdown, mermaid, chartjs, html, video_clip), use that
+renderer; html with python_trace counts as html only when the professor asks for stepping
+through code. Never ask the writer to invent program output: only python_trace shows real runs,
+so a recipe on any other renderer never asks for printed output, a trace or variable values
+after a run, even when the professor's request mentions one.
+Checks: an html recipe always lists html_loads; trace_matches goes with python_trace only.
 Guidance levels: worked (everything worked through), faded (first steps shown, the student
-finishes), cue (one short reminder). List only the levels the recipe can really be written at.
+finishes), cue (one short reminder). The student's mastery picks a level, and only recipes that
+list that level are shown, so list only the levels the recipe can genuinely be written at: a
+one-line reminder is cue only; a full worked stepper is worked and faded. A cue block is at most
+two sentences or a three-element diagram, with no table, list or code, so list cue only when the
+recipe still makes sense that small. When you list more than one level, the prompt must say what
+the block looks like at each of them.
 Inputs: subtopic and chunks always; code only with python_trace.
-fits: which kinds of content the recipe teaches well: concept, process, code, misconception.
 
 Write the prompt as direct instructions to the block writer: what to write, its shape and length,
-and to use only the book excerpts' ideas and terms. Keep blocks short; a student reads one in
-under a minute."""
+and to use only the book excerpts' ideas and terms. A recipe serves many subtopics, so tell the
+writer to build its example from the subtopic and excerpts it is given; never fix one example
+(a particular program, condition or function) in the prompt. Keep blocks short; a student reads
+one in under a minute."""
 
 
 def _draft_prompt(subject: str, description: str, current: str | None) -> str:

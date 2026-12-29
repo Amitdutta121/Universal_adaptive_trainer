@@ -1,5 +1,300 @@
 {
   "$defs": {
+    "ChartData": {
+      "additionalProperties": false,
+      "properties": {
+        "labels": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Labels",
+          "type": "array"
+        },
+        "datasets": {
+          "items": {
+            "$ref": "#/$defs/ChartDataset"
+          },
+          "minItems": 1,
+          "title": "Datasets",
+          "type": "array"
+        }
+      },
+      "required": [
+        "datasets"
+      ],
+      "title": "ChartData",
+      "type": "object"
+    },
+    "ChartDataset": {
+      "additionalProperties": false,
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "data": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/XYPoint"
+              },
+              "type": "array"
+            }
+          ],
+          "minLength": 1,
+          "title": "Data"
+        }
+      },
+      "required": [
+        "label",
+        "data"
+      ],
+      "title": "ChartDataset",
+      "type": "object"
+    },
+    "ChartFigure": {
+      "additionalProperties": false,
+      "properties": {
+        "alt": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Alt",
+          "type": "string"
+        },
+        "caption": {
+          "default": "",
+          "title": "Caption",
+          "type": "string"
+        },
+        "kind": {
+          "const": "chart",
+          "title": "Kind",
+          "type": "string"
+        },
+        "chart": {
+          "$ref": "#/$defs/ChartSpec"
+        }
+      },
+      "required": [
+        "alt",
+        "kind",
+        "chart"
+      ],
+      "title": "ChartFigure",
+      "type": "object"
+    },
+    "ChartSpec": {
+      "additionalProperties": false,
+      "description": "A Chart.js chart as data only: no callbacks, no plugins, no options beyond axis titles.",
+      "properties": {
+        "type": {
+          "enum": [
+            "bar",
+            "line",
+            "pie",
+            "doughnut",
+            "scatter"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "data": {
+          "$ref": "#/$defs/ChartData"
+        },
+        "x_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "X Title"
+        },
+        "y_title": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Y Title"
+        }
+      },
+      "required": [
+        "type",
+        "data"
+      ],
+      "title": "ChartSpec",
+      "type": "object"
+    },
+    "ChartStimulus": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "chart",
+          "default": "chart",
+          "title": "Kind",
+          "type": "string"
+        },
+        "chart": {
+          "$ref": "#/$defs/ChartSpec"
+        },
+        "alt": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Alt",
+          "type": "string"
+        },
+        "caption": {
+          "default": "",
+          "title": "Caption",
+          "type": "string"
+        }
+      },
+      "required": [
+        "chart",
+        "alt"
+      ],
+      "title": "ChartStimulus",
+      "type": "object"
+    },
+    "CodeStimulus": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "code",
+          "default": "code",
+          "title": "Kind",
+          "type": "string"
+        },
+        "language": {
+          "default": "python",
+          "title": "Language",
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source"
+      ],
+      "title": "CodeStimulus",
+      "type": "object"
+    },
+    "ComputedFigure": {
+      "additionalProperties": false,
+      "properties": {
+        "alt": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Alt",
+          "type": "string"
+        },
+        "caption": {
+          "default": "",
+          "title": "Caption",
+          "type": "string"
+        },
+        "kind": {
+          "const": "computed",
+          "title": "Kind",
+          "type": "string"
+        },
+        "file": {
+          "minLength": 1,
+          "title": "File",
+          "type": "string"
+        }
+      },
+      "required": [
+        "alt",
+        "kind",
+        "file"
+      ],
+      "title": "ComputedFigure",
+      "type": "object"
+    },
+    "DiagramFigure": {
+      "additionalProperties": false,
+      "properties": {
+        "alt": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Alt",
+          "type": "string"
+        },
+        "caption": {
+          "default": "",
+          "title": "Caption",
+          "type": "string"
+        },
+        "kind": {
+          "const": "diagram",
+          "title": "Kind",
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "alt",
+        "kind",
+        "source"
+      ],
+      "title": "DiagramFigure",
+      "type": "object"
+    },
+    "DiagramStimulus": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "diagram",
+          "default": "diagram",
+          "title": "Kind",
+          "type": "string"
+        },
+        "source": {
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "alt": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Alt",
+          "type": "string"
+        },
+        "caption": {
+          "default": "",
+          "title": "Caption",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "alt"
+      ],
+      "title": "DiagramStimulus",
+      "type": "object"
+    },
     "Difficulty": {
       "description": "Question difficulty. Selected from student topic mastery.",
       "enum": [
@@ -105,10 +400,88 @@
           "title": "Test Cases",
           "type": "array"
         },
+        "answer_fields": {
+          "additionalProperties": true,
+          "title": "Answer Fields",
+          "type": "object"
+        },
+        "stimulus": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "chart": "#/$defs/ChartStimulus",
+                  "code": "#/$defs/CodeStimulus",
+                  "diagram": "#/$defs/DiagramStimulus",
+                  "svg": "#/$defs/SvgStimulus",
+                  "table": "#/$defs/TableStimulus"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/CodeStimulus"
+                },
+                {
+                  "$ref": "#/$defs/DiagramStimulus"
+                },
+                {
+                  "$ref": "#/$defs/ChartStimulus"
+                },
+                {
+                  "$ref": "#/$defs/TableStimulus"
+                },
+                {
+                  "$ref": "#/$defs/SvgStimulus"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stimulus"
+        },
+        "explanation": {
+          "default": "",
+          "title": "Explanation",
+          "type": "string"
+        },
         "grounding": {
           "default": "",
           "title": "Grounding",
           "type": "string"
+        },
+        "figure": {
+          "anyOf": [
+            {
+              "discriminator": {
+                "mapping": {
+                  "chart": "#/$defs/ChartFigure",
+                  "computed": "#/$defs/ComputedFigure",
+                  "diagram": "#/$defs/DiagramFigure"
+                },
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/DiagramFigure"
+                },
+                {
+                  "$ref": "#/$defs/ChartFigure"
+                },
+                {
+                  "$ref": "#/$defs/ComputedFigure"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Figure"
         }
       },
       "required": [
@@ -168,6 +541,106 @@
       ],
       "title": "QuestionType",
       "type": "string"
+    },
+    "SvgStimulus": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "svg",
+          "default": "svg",
+          "title": "Kind",
+          "type": "string"
+        },
+        "file": {
+          "minLength": 1,
+          "title": "File",
+          "type": "string"
+        },
+        "alt": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Alt",
+          "type": "string"
+        },
+        "caption": {
+          "default": "",
+          "title": "Caption",
+          "type": "string"
+        }
+      },
+      "required": [
+        "file",
+        "alt"
+      ],
+      "title": "SvgStimulus",
+      "type": "object"
+    },
+    "TableStimulus": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "table",
+          "default": "table",
+          "title": "Kind",
+          "type": "string"
+        },
+        "columns": {
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Columns",
+          "type": "array"
+        },
+        "rows": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "minItems": 1,
+          "title": "Rows",
+          "type": "array"
+        },
+        "alt": {
+          "minLength": 1,
+          "pattern": "\\S",
+          "title": "Alt",
+          "type": "string"
+        },
+        "caption": {
+          "default": "",
+          "title": "Caption",
+          "type": "string"
+        }
+      },
+      "required": [
+        "columns",
+        "rows",
+        "alt"
+      ],
+      "title": "TableStimulus",
+      "type": "object"
+    },
+    "XYPoint": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "required": [
+        "x",
+        "y"
+      ],
+      "title": "XYPoint",
+      "type": "object"
     }
   },
   "description": "One style in a subject's library.\n\n``id`` is stable and namespaced by subject (``py.trace_output``): it is stored on every\nquestion generated in this style and on every approved setup, so renaming a style must not\nchange it.",
@@ -190,8 +663,28 @@
       "title": "Summary",
       "type": "string"
     },
+    "blueprint_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Blueprint Id"
+    },
     "question_type": {
-      "$ref": "#/$defs/QuestionType"
+      "anyOf": [
+        {
+          "$ref": "#/$defs/QuestionType"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
     },
     "difficulty_range": {
       "items": {
@@ -212,6 +705,17 @@
       "title": "Applies To",
       "type": "array"
     },
+    "figure": {
+      "default": "none",
+      "enum": [
+        "none",
+        "diagram",
+        "chart",
+        "computed"
+      ],
+      "title": "Figure",
+      "type": "string"
+    },
     "examples": {
       "maxItems": 2,
       "minItems": 2,
@@ -230,7 +734,6 @@
   "required": [
     "name",
     "summary",
-    "question_type",
     "difficulty_range",
     "checked_by",
     "examples"

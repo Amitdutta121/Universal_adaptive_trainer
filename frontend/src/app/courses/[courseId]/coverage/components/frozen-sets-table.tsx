@@ -39,7 +39,7 @@ export function FrozenSetsTable({
             <TableHead className="w-12">#</TableHead>
             <TableHead>Label</TableHead>
             <TableHead className="text-right">Questions</TableHead>
-            <TableHead>Curriculum</TableHead>
+            <TableHead>Syllabus</TableHead>
             <TableHead>Frozen</TableHead>
             <TableHead className="w-24" />
           </TableRow>
@@ -87,7 +87,7 @@ export function FrozenSetsTable({
                 </TableCell>
                 <TableCell className="text-muted-foreground text-sm">
                   {set.curriculum_version_id === null
-                    ? "curriculum deleted"
+                    ? "syllabus deleted"
                     : `#${set.curriculum_version_id}`}
                 </TableCell>
                 <TableCell className="text-muted-foreground text-sm">

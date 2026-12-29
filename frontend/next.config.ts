@@ -10,7 +10,17 @@ import type { NextConfig } from "next";
  */
 const API_ORIGIN = process.env.API_ORIGIN ?? "http://127.0.0.1:8000";
 
+/**
+ * The URL prefix the app is served under, e.g. `/trainer` on ai.cse.unr.edu, where Caddy sends
+ * `/trainer*` here and everything else to the separate home site. Empty (served at `/`) when unset.
+ * Read at build time; `NEXT_PUBLIC_` so `BASE_PATH` in `src/lib/env.ts` sees the same value.
+ */
+const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
 const nextConfig: NextConfig = {
+  basePath: BASE_PATH || undefined,
+  // Lets a production build (`NEXT_DIST_DIR=.next-prod`) sit beside a running dev server's `.next`.
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${API_ORIGIN}/api/:path*` }];
   },
@@ -19,7 +29,8 @@ const nextConfig: NextConfig = {
   async redirects() {
     return ["books", "curriculum", "questions", "review", "coverage", "judges", "dashboard", "feedback"]
       .flatMap((section) => [`/${section}`, `/${section}/:path*`])
-      .concat(["/students", "/students/roster"])
+      // `/students` itself is the student home (header-mode auth); only the old roster redirects.
+      .concat(["/students/roster"])
       .map((source) => ({ source, destination: "/courses", permanent: false }));
   },
   typedRoutes: true,
@@ -37,6 +48,10 @@ const nextConfig: NextConfig = {
     // dozen-plus gaps easily exceeds 30s even though the backend keeps working
     // and the request eventually succeeds server-side.
     proxyTimeout: 600_000,
+    // Chat/book uploads go through the /api rewrite. Next buffers the body and
+    // defaults to 10 MB; past that it truncates and the POST never finishes
+    // cleanly. Match MAX_BOOK_UPLOAD_MB (200).
+    proxyClientMaxBodySize: "200mb",
   },
 };
 

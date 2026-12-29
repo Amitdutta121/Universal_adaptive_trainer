@@ -165,6 +165,22 @@ def test_save_passes_the_round_size(
     assert started["start"][0][1] == 4
 
 
+def test_save_without_generate_starts_no_round(
+    http: TestClient, session: Session, started: dict[str, list[Any]]
+) -> None:
+    version, subtopics = make_taxonomy(session)
+    body = _body(version.id, subtopics[0].id, ["py.concept_check"]) | {"generate": False}
+
+    response = http.post("/api/setup", json=body)
+
+    assert response.status_code == 201, response.text
+    assert response.json()["round_id"] is None
+    assert started["start"] == [] and started["run"] == []
+    current = http.get(f"/api/setup?curriculum_version_id={version.id}").json()["setup"]
+    assert current["id"] == response.json()["setup_id"]
+    assert current["latest_round"] is None
+
+
 @pytest.mark.parametrize(
     "case",
     ["unknown_style", "foreign_subtopic", "no_styles", "duplicate_cell", "unapproved"],

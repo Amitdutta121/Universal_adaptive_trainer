@@ -44,6 +44,13 @@ class EmailNotVerifiedError(AdaptiveTrainerError):
     code = "email_not_verified"
 
 
+class NotProfessorError(AdaptiveTrainerError):
+    """Header mode: the gateway's user is not a granted professor, e.g. a student (ADR-105)."""
+
+    status_code = status.HTTP_403_FORBIDDEN
+    code = "not_professor"
+
+
 class AdminRequiredError(AdaptiveTrainerError):
     """Only an admin (a superuser account) may change instance-wide settings (Task 42)."""
 
@@ -56,6 +63,13 @@ class NotFoundError(AdaptiveTrainerError):
 
     status_code = status.HTTP_404_NOT_FOUND
     code = "not_found"
+
+
+class RateLimitedError(AdaptiveTrainerError):
+    """One student ran code or submitted answers too often (ADR-106)."""
+
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    code = "rate_limited"
 
 
 class DomainRuleError(AdaptiveTrainerError):
@@ -219,6 +233,13 @@ class CurriculumCompletedError(AdaptiveTrainerError):
     code = "curriculum_completed"
 
 
+class FocusCompletedError(AdaptiveTrainerError):
+    """A focused run (ADR-085) has served its question limit and has been ended."""
+
+    status_code = status.HTTP_409_CONFLICT
+    code = "focus_completed"
+
+
 class ActiveSessionExistsError(AdaptiveTrainerError):
     """The student already has an open training session, so a second is refused.
 
@@ -366,3 +387,31 @@ def register_error_handlers(app: FastAPI) -> None:
             message="Something went wrong. Check the server log for details.",
             detail=None,
         )
+
+
+class StudyLoginRequiredError(AdaptiveTrainerError):
+    """No valid study login: the cookie is missing, expired, or for another course (ADR-090)."""
+
+    status_code = status.HTTP_401_UNAUTHORIZED
+    code = "study_login_required"
+
+
+class StudyBadCredentialsError(AdaptiveTrainerError):
+    """The username/email and password do not match a participant of this study."""
+
+    status_code = status.HTTP_401_UNAUTHORIZED
+    code = "study_bad_credentials"
+
+
+class StudyResetLinkInvalidError(AdaptiveTrainerError):
+    """A study password-reset link that is unknown, used, expired or for another course."""
+
+    status_code = status.HTTP_400_BAD_REQUEST
+    code = "study_reset_link_invalid"
+
+
+class StudyAccountExistsError(AdaptiveTrainerError):
+    """Signup reused a username or email that already has an account in this study."""
+
+    status_code = status.HTTP_409_CONFLICT
+    code = "study_account_exists"

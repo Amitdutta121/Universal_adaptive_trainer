@@ -25,6 +25,26 @@ or from bash: `curl -X POST -H 'Content-Type: application/json' -d '{"language":
 `GET /api/v2/packages` lists what can be installed. Takes ~30 s (downloads from the Piston
 GitHub releases); after that the container needs no internet.
 
+## Install the libraries code may import
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File docker/piston/install-packages.ps1
+```
+
+Installs the python runtime if missing, then pip-installs `requirements.txt` into it (the
+container needs internet for this step; jobs never get it). Rerun after editing
+`requirements.txt`. numpy, pandas and matplotlib are pinned to the same versions as
+`pyproject.toml`, because output-prediction answers are stored real runs.
+
+Then set `EXECUTOR_PACKAGES` to their import names (see `.env.example`):
+`numpy,pandas,matplotlib,scipy,sympy,sklearn,seaborn,networkx,sortedcontainers,PIL,cryptography,Crypto`.
+The question generator is told it may import exactly these, and on startup the backend runs one
+sandbox job that warns about any listed package Piston cannot import. Use
+`VALIDATION_TIMEOUT_SECONDS=5`: importing scikit-learn or seaborn takes 1-1.5 s in a job.
+
+Not installed on purpose: PyTorch/TensorFlow (gigabytes, and jobs are capped at 256 MiB of
+memory) and anything that needs the network at run time (jobs have none).
+
 ## Health check
 
 ```powershell

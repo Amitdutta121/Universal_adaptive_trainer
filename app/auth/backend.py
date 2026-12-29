@@ -9,18 +9,22 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import AsyncIterator
-from typing import Annotated
+from inspect import Parameter, Signature, signature
+from typing import Annotated, Any
 
-from fastapi import Depends
+from fastapi import Depends, HTTPException, Request, status
 from fastapi_users import FastAPIUsers
 from fastapi_users.authentication import AuthenticationBackend, CookieTransport
 from fastapi_users.authentication.strategy.db import AccessTokenDatabase, DatabaseStrategy
 from fastapi_users_db_sqlalchemy.access_token import SQLAlchemyAccessTokenDatabase
+from makefun import with_signature
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth.headers import GatewayIdentity, gateway_identity
 from app.auth.users import get_user_manager
 from app.config import get_settings
-from app.errors import EmailNotVerifiedError
+from app.errors import EmailNotVerifiedError, NotProfessorError
 from app.persistence.async_database import get_async_session
 from app.persistence.models import AccessTokenRow, UserRow
 
@@ -48,7 +52,7 @@ cookie_transport = CookieTransport(
     # Plain HTTP in development (no TLS on localhost); the frontend rewrite
     # (`frontend/next.config.ts`) keeps every request same-origin regardless,
     # so `samesite="lax"` is enough -- this only needs to loosen for HTTPS.
-    cookie_secure=not get_settings().is_development,
+    cookie_secure=get_settings().secure_cookies,
     cookie_samesite="lax",
 )
 
@@ -60,7 +64,72 @@ auth_backend = AuthenticationBackend(
 
 fastapi_users = FastAPIUsers[UserRow, uuid.UUID](get_user_manager, [auth_backend])
 
-current_active_user = fastapi_users.current_user(active=True)
+#: The password-mode dependency, exactly as fastapi-users builds it.
+_cookie_active_user = fastapi_users.current_user(active=True)
+
+
+async def header_professor(request: Request, session: AsyncSession) -> UserRow:
+    """The professor the gateway headers name (ADR-105); never reads a cookie.
+
+    401 without valid headers, 403 ``not_professor`` for anyone else. Headers never create or
+    promote an account: a professor is a ``UserRow`` granted by ``app.auth.grant_professor``.
+    """
+    identity = gateway_identity(request)
+    if identity is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+    user = await resolve_professor(session, identity)
+    if user is None:
+        raise NotProfessorError("This account is not an instructor account.")
+    return user
+
+
+async def resolve_professor(session: AsyncSession, identity: GatewayIdentity) -> UserRow | None:
+    """The active professor for ``identity``, linking a pre-granted account on first login.
+
+    By ``external_id`` first; else an active account with no ``external_id`` whose email matches
+    (case-insensitively) gets this id, once. A later email change keeps the id match.
+    """
+    user = await session.scalar(select(UserRow).where(UserRow.external_id == identity.external_id))
+    if user is None:
+        user = await session.scalar(
+            select(UserRow).where(
+                UserRow.external_id.is_(None),
+                func.lower(UserRow.email) == identity.email,
+                UserRow.is_active.is_(True),
+            )
+        )
+        if user is None:
+            return None
+        user.external_id = identity.external_id
+        await session.commit()
+    return user if user.is_active else None
+
+
+@with_signature(
+    Signature(
+        [
+            Parameter("request", Parameter.POSITIONAL_OR_KEYWORD, annotation=Request),
+            Parameter(
+                "auth_session",
+                Parameter.POSITIONAL_OR_KEYWORD,
+                default=Depends(get_async_session),
+            ),
+            *signature(_cookie_active_user).parameters.values(),
+        ]
+    )
+)
+async def current_active_user(
+    request: Request, auth_session: AsyncSession, **cookie: Any
+) -> UserRow:
+    """The logged-in professor, in either ``AUTH_MODE`` (ADR-105).
+
+    Password mode hands every argument to fastapi-users' own ``current_user(active=True)``
+    unchanged. Header mode resolves the professor from the gateway headers and never looks at
+    the cookie (FastAPI still parses it out of the request, but nothing reads it).
+    """
+    if get_settings().auth_mode == "header":
+        return await header_professor(request, auth_session)
+    return await _cookie_active_user(**cookie)
 
 
 async def current_verified_user(

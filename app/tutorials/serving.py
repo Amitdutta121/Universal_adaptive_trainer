@@ -35,28 +35,11 @@ from app.tutorials.composer import ComposeState, compose, frozen_blocks, guidanc
 from app.tutorials.experimental import PREFIX as COURSE_RECIPE_PREFIX
 from app.tutorials.generator import course_recipes
 from app.tutorials.live import LiveQueue, bank_blocks, plan_live_block, queue_live_block
-from app.tutorials.schema import ContentKind, RecipeTool, TutorialRecipe
+from app.tutorials.schema import RecipeTool, TutorialRecipe
 from app.tutorials.stats import recipe_weights, record_outcome, record_views
 
 #: A score that counts as a correct answer, as the student page shows it.
 CORRECT_SCORE = 100.0
-
-_CODE_KEYS = ("code", "starter_code", "reference_solution")
-
-
-_K = ContentKind
-_BEFORE = [_K.CONCEPT, _K.PROCESS, _K.CODE, _K.MISCONCEPTION]
-_AFTER_CODE = [_K.CODE, _K.MISCONCEPTION, _K.PROCESS, _K.CONCEPT]
-_AFTER_OTHER = [_K.MISCONCEPTION, _K.CONCEPT, _K.PROCESS, _K.CODE]
-
-
-def _kinds(question: QuestionRow, *, before: bool) -> list[ContentKind]:
-    """Pre-teaching leads with the idea; after a code question, with the code."""
-    if before:
-        return _BEFORE
-    if any((question.content or {}).get(key) for key in _CODE_KEYS):
-        return _AFTER_CODE
-    return _AFTER_OTHER
 
 
 def servable_recipes(
@@ -107,7 +90,7 @@ def _compose(
     version = session.get(CurriculumVersionRow, question.curriculum_version_id)
     course_id = version.course_id if version else None
     recipes = servable_recipes(session, subject, course_id, question.curriculum_version_id)
-    kinds = _kinds(question, before=last_correct is None)
+    weights = recipe_weights(session, course_id)
     level = guidance_for(mastery, last_correct)
     if is_live and live is not None and level is not None:
         planned = plan_live_block(
@@ -116,7 +99,7 @@ def _compose(
             curriculum_version_id=question.curriculum_version_id,
             subtopic_id=subtopic_id,
             level=level,
-            kinds=kinds,
+            weights=weights,
             recipes=recipes,
             bank=bank,
         )
@@ -137,9 +120,8 @@ def _compose(
         ComposeState(
             mastery=mastery,
             last_correct=last_correct,
-            content_kinds=kinds,
             seed=f"{run.rng_seed}:{attempt.id}:{moment}",
-            weights=recipe_weights(session, course_id),
+            weights=weights,
         ),
     )
 

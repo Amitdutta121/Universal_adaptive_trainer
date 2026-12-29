@@ -27,7 +27,9 @@ explicit instruction:
 3. The next subtopic is chosen by weakness-weighted roulette selection --
    exploiting weak areas while still exploring the rest.
 4. Difficulty follows BKT topic mastery: low -> easy, medium -> medium,
-   high -> hard (:func:`~app.domain.mastery.difficulty_for_mastery`).
+   high -> hard (:func:`~app.domain.mastery.difficulty_for_mastery`); a subtopic
+   the student has missed is served one level easier
+   (:func:`~app.adaptive.selection.difficulty_for`, ADR-097).
 5. A question is selected by desired subtopic, desired difficulty, then
    priority.
 6. A served question's priority drops to

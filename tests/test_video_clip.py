@@ -57,7 +57,6 @@ def _recipe(**fields) -> TutorialRecipe:
         "summary": "x",
         "renderer": "video_clip",
         "tool": "video_clip",
-        "fits": ["concept"],
         "guidance_levels": ["worked"],
         "inputs": ["subtopic", "chunks"],
     }

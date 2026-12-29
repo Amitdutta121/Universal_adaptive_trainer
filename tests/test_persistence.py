@@ -95,7 +95,54 @@ class TestMigrations:
     def test_a_fresh_database_is_upgraded_to_head(self, engine: Engine) -> None:
         with engine.connect() as connection:
             version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
-        assert version == "0032_hidden_question_status"
+        assert version == "0045_course_question_type_weights"
+
+    def test_the_blueprint_revision_downgrades_and_upgrades_cleanly(self, engine: Engine) -> None:
+        # bp2 (ADR-086): questions.blueprint_id (indexed) and courses.allowed_blueprints_json;
+        # bp5: quiz_questions.blueprint_id.
+        def blueprint_columns() -> tuple[set[str], ...]:
+            inspector = inspect(engine)
+            questions = {c["name"] for c in inspector.get_columns("questions")}
+            courses = {c["name"] for c in inspector.get_columns("courses")}
+            indexes = {i["name"] for i in inspector.get_indexes("questions")}
+            quiz = {c["name"] for c in inspector.get_columns("quiz_questions")}
+            return (
+                questions & {"blueprint_id"},
+                courses & {"allowed_blueprints_json"},
+                indexes & {"ix_questions_blueprint_id"},
+                quiz & {"blueprint_id"},
+            )
+
+        added = (
+            {"blueprint_id"},
+            {"allowed_blueprints_json"},
+            {"ix_questions_blueprint_id"},
+            {"blueprint_id"},
+        )
+        assert blueprint_columns() == added
+        with engine.begin() as connection:
+            command.downgrade(_alembic_config(connection), "0038_quiz_question_types")
+            version = connection.execute(text("SELECT version_num FROM alembic_version")).scalar()
+        assert version == "0038_quiz_question_types"
+        assert blueprint_columns() == (set(), set(), set(), set())
+        with engine.begin() as connection:
+            command.upgrade(_alembic_config(connection), "head")
+        assert blueprint_columns() == added
+
+    def test_blueprint_fields_round_trip(self, session: Session) -> None:
+        from app.domain.questions import Question
+        from app.persistence.models import CourseRow
+
+        course = CourseRow(name="New course", allowed_blueprints=["text_mcq", "table_mcq"])
+        legacy = CourseRow(name="Old course")
+        row = QuestionRow(prompt="Q", blueprint_id="table_mcq", content={"options": []})
+        session.add_all([course, legacy, row])
+        session.commit()
+        session.expire_all()
+
+        assert course.allowed_blueprints == ["text_mcq", "table_mcq"]
+        assert legacy.allowed_blueprints is None
+        assert Question.model_validate(row).blueprint_id == "table_mcq"
 
     def test_the_migrations_build_exactly_the_models(self, engine: Engine) -> None:
         # ADR-057: Alembic is the only schema source, so a model change without a

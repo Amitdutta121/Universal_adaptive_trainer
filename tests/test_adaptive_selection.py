@@ -11,6 +11,7 @@ from app.adaptive.selection import (
     Candidate,
     choose_subtopic,
     difficulty_fallback_order,
+    difficulty_for,
     rank_candidates,
 )
 from app.domain.enums import Difficulty
@@ -156,3 +157,26 @@ class TestDifficultyFallbackOrder:
     def test_the_ends_step_to_the_nearest_band(self) -> None:
         assert difficulty_fallback_order(Difficulty.EASY)[1] is Difficulty.MEDIUM
         assert difficulty_fallback_order(Difficulty.HARD)[1] is Difficulty.MEDIUM
+
+
+class TestDifficultyFor:
+    """Topic mastery sets the level; a missed subtopic is served one easier (ADR-097)."""
+
+    @pytest.mark.parametrize(
+        ("mastery", "expected"),
+        [(0.2, Difficulty.EASY), (0.6, Difficulty.MEDIUM), (0.9, Difficulty.HARD)],
+    )
+    def test_an_unmissed_subtopic_gets_the_topic_level(
+        self, mastery: float, expected: Difficulty
+    ) -> None:
+        assert difficulty_for(mastery, 0.5) is expected
+        assert difficulty_for(mastery, 0.2) is expected
+
+    @pytest.mark.parametrize(
+        ("mastery", "expected"),
+        [(0.2, Difficulty.EASY), (0.6, Difficulty.EASY), (0.9, Difficulty.MEDIUM)],
+    )
+    def test_a_missed_subtopic_is_one_level_easier(
+        self, mastery: float, expected: Difficulty
+    ) -> None:
+        assert difficulty_for(mastery, 0.625) is expected

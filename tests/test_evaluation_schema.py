@@ -35,7 +35,7 @@ def _passing(metric: JudgeMetricId, passed: bool) -> MetricResult:
 
 def test_rubric_version_locked() -> None:
     """A change here invalidates comparisons with every stored evaluation."""
-    assert RUBRIC_VERSION == "question-metrics@2"
+    assert RUBRIC_VERSION == "question-metrics@3"
 
 
 def test_all_four_metrics_are_judged() -> None:

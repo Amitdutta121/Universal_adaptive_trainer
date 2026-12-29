@@ -18,6 +18,7 @@ from test_web_students import _enrol, _start
 
 from app.config import get_settings
 from app.domain.enums import GuidanceLevel, JobKind, TutorialBlockStatus
+from app.generation.live import prefetch_next
 from app.jobs.queue import get_job_queue
 from app.persistence.models import BackgroundJobRow, SubtopicRow, TutorialBlockRow
 
@@ -34,12 +35,18 @@ def live(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 class RecordingQueue:
-    """Keeps submitted work instead of running it."""
+    """Keeps submitted tutorial work instead of running it.
+
+    Every answer also queues the next live question (``prefetch_next``); that is covered in
+    ``test_live_questions.py`` and dropped here.
+    """
 
     def __init__(self) -> None:
         self.submitted: list[tuple[Callable[..., None], tuple[Any, ...]]] = []
 
     def submit(self, func: Callable[..., None], /, *args: Any, **kwargs: Any) -> None:
+        if func is prefetch_next:
+            return
         self.submitted.append((func, args))
 
 
@@ -99,7 +106,11 @@ def test_a_missing_block_is_written_in_the_background_and_served_once_ready(
     session: Session,
     live: None,
     tutor: QueuedClient,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    # The heaviest recipe is written first; one weighted 0 never is (ADR-083).
+    weights = {"py.code_trace_stepper": 0.0, "py.misconception_line": 1.5}
+    monkeypatch.setattr("app.tutorials.serving.recipe_weights", lambda *_: weights)
     docs.chunked_book(session, docs.think_python())
     set_id, subtopic_id = _course(session, with_blocks=False)
     tutor.replies.extend([MISCONCEPTION, FLOW])
@@ -125,7 +136,7 @@ def test_a_missing_block_is_written_in_the_background_and_served_once_ready(
     answered = client.post(f"/api/attempts/{served['attempt_id']}/answer", json={"answer": "false"})
 
     # Unreviewed, it is on the result card; the bank still holds fewer than a worked card
-    # shows, so the next best-fitting recipe is written too.
+    # shows, so the next heaviest recipe is written too.
     assert [b["id"] for b in answered.json()["tutorial_blocks"]] == [made.id]
     assert [job.request["planned"][0]["recipe_id"] for job in _live_jobs(session)] == [
         "py.misconception_line",

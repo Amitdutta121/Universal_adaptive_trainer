@@ -24,7 +24,13 @@ import type { ExampleQuestion } from "./types";
 export type StyleRowStyle = Pick<
   QuestionStyle,
   "name" | "summary" | "question_type" | "difficulty_range" | "checked_by"
-> & { examples: readonly ExampleQuestion[] };
+> & {
+  /** The blueprint every question of the style is (ADR-086); absent on a legacy style. */
+  blueprint_id?: string | null;
+  /** How the style's questions are answered; picks the review its examples' keys use. */
+  response_type?: QuestionStyle["response_type"];
+  examples: readonly ExampleQuestion[];
+};
 
 export function StyleRow({
   style,
@@ -44,7 +50,11 @@ export function StyleRow({
             <p className="font-medium text-sm">{style.name}</p>
             <p className="text-muted-foreground text-xs">{style.summary}</p>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              <TypeBadge label={questionTypeLabel(style.question_type)} />
+              {style.blueprint_id ? (
+                <TypeBadge label={style.blueprint_id} mono />
+              ) : (
+                <TypeBadge label={questionTypeLabel(style.question_type)} />
+              )}
               {style.difficulty_range.map((difficulty) => (
                 <DifficultyBadge key={difficulty} difficulty={difficulty} />
               ))}
@@ -70,6 +80,7 @@ export function StyleRow({
               key={example.prompt}
               example={example}
               label={`Example ${index + 1}`}
+              responseType={style.response_type}
             />
           ))}
         </CollapsibleContent>

@@ -240,3 +240,49 @@ def test_blocking_issue_codes_are_retried():
     )
     failed = _review(metrics)(Question(prompt="Q", subtopic_ids=[2]))
     assert [check.name for check in failed] == ["issues_judge"]
+
+
+# ------------------------------------------------------------------ live: judges off (ADR-100)
+
+
+def _unjudged_review(matches=()):
+    return RoundReview(
+        None,
+        (),
+        spec=QuestionSpec(
+            curriculum_version_id=1,
+            question_type=QuestionType.OUTPUT_PREDICTION,
+            difficulty=Difficulty.EASY,
+            source_chunk_ids=["c1"],
+            target_subtopic_id=2,
+        ),
+        duplicates=lambda question: list(matches),
+        max_attempts=3,
+    )
+
+
+def test_with_the_judges_off_a_clean_attempt_passes_and_records_a_skipped_evaluation():
+    review = _unjudged_review()
+    assert review(_attempt(1)) == []
+    assert review.last_evaluation is not None
+    assert review.last_evaluation.status is PedagogicalEvalStatus.SKIPPED
+    assert review.last_evaluation.metrics == []
+
+
+def test_a_duplicate_is_retried_with_every_existing_question_it_resembles_in_full():
+    long_text = "print('x')\n" * 60
+    matches = [
+        SimilarQuestion(question_id=7, text=long_text, score=0.95, exact=False, model="e"),
+        SimilarQuestion(question_id=8, text="Second near copy", score=0.91, exact=False, model="e"),
+    ]
+    failed = _unjudged_review(matches)(_attempt(1))
+    assert [check.name for check in failed] == [DUPLICATE_CHECK]
+    correction = failed[0].evidence or ""
+    assert long_text.strip() in correction  # the full text, not a 400-character quote
+    assert "Second near copy" in correction
+    assert "Generate a new question" in correction
+
+
+def test_a_similar_but_not_duplicate_question_passes_with_the_judges_off():
+    match = SimilarQuestion(question_id=7, text="Close", score=0.8, exact=False, model="e")
+    assert _unjudged_review([match])(_attempt(1)) == []

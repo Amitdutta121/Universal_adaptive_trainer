@@ -113,3 +113,12 @@ def test_empty_cors_origins_disable_cors() -> None:
 def test_invalid_port_is_rejected() -> None:
     with pytest.raises(ValidationError):
         _settings(port=0)
+
+
+def test_secure_cookies_default_follows_environment_and_can_be_overridden() -> None:
+    secret = "x" * 40
+    prod = {"environment": Environment.PRODUCTION, "auth_secret_key": secret,
+            "public_app_url": "http://example.test", "email_backend": "console"}
+    assert _settings(environment=Environment.DEVELOPMENT).secure_cookies is False
+    assert _settings(**prod).secure_cookies is True
+    assert _settings(**prod, cookie_secure=False).secure_cookies is False

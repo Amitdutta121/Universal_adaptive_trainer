@@ -1,12 +1,15 @@
 /**
- * One example question as the professor sees it on a style card: the prompt, the code or
- * options the student gets, and the answer key underneath.
+ * One example question as the professor sees it on a style card: the prompt, what the student
+ * reads (a blueprint style's stimulus, or a legacy style's code or figure), the options the
+ * student gets, and the answer key underneath.
  */
 
 import { CheckIcon, GripVerticalIcon } from "lucide-react";
+import { QuestionBody } from "@/components/question-body";
+import type { ResponseType } from "@/lib/api/types";
+import { RESPONSE_UI, responseTypeOf } from "@/lib/question-types/registry";
 import { cn } from "@/lib/utils";
 import type { ExampleQuestion } from "./types";
-import { PromptText } from "@/components/prompt-text";
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
 
@@ -25,14 +28,71 @@ export function CodeBlock({ code }: { code: string }) {
   );
 }
 
-export function ExampleQuestionView({ example, label }: { example: ExampleQuestion; label: string }) {
+/**
+ * A blueprint example's answer key (ADR-086): its `answer_fields` shown by the response's own
+ * review (options with the key marked, the correct order, the expected value), the same view a
+ * student gets after answering. A code answer shows its reference solution and test count.
+ * `responseType` is the style's, from the API; the fields' shape is only the fallback.
+ */
+export function AnswerFieldsKey({
+  fields,
+  responseType,
+}: {
+  fields: Record<string, unknown>;
+  responseType?: ResponseType | null;
+}) {
+  const response = responseType ?? responseTypeOf(fields);
+  if (response === "code_editor") {
+    const reference = typeof fields.reference_solution === "string" ? fields.reference_solution : null;
+    const tests = Array.isArray(fields.tests) ? fields.tests.length : 0;
+    return (
+      <div className="flex flex-col gap-1">
+        {reference ? (
+          <div>
+            <span className="text-muted-foreground">Reference solution: </span>
+            <CodeBlock code={reference} />
+          </div>
+        ) : null}
+        {tests ? (
+          <p className="text-muted-foreground">
+            Graded by {tests} hidden tests, partial credit per test.
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+  if (!response) return null;
+  const { ReviewContent } = RESPONSE_UI[response];
+  return <ReviewContent content={fields} />;
+}
+
+export function ExampleQuestionView({
+  example,
+  label,
+  responseType,
+}: {
+  example: ExampleQuestion;
+  label: string;
+  /** The style's response (ADR-086), from the API. */
+  responseType?: ResponseType | null;
+}) {
   // The API sends empty lists where the prototype leaves a field out.
   const lines = example.lines?.length ? example.lines : null;
   const options = example.options?.length ? example.options : null;
+  const answerFields =
+    example.answer_fields && Object.keys(example.answer_fields).length > 0
+      ? example.answer_fields
+      : null;
   return (
     <figure className="flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-3.5">
       <figcaption className="text-muted-foreground text-xs">{label}</figcaption>
-      <PromptText text={example.prompt} className="text-sm leading-relaxed" />
+      <QuestionBody
+        prompt={example.prompt}
+        stimulus={example.stimulus}
+        figure={example.figure}
+        className="space-y-3"
+        promptClassName="text-sm leading-relaxed"
+      />
 
       {example.code ? <CodeBlock code={example.code} /> : null}
 
@@ -76,13 +136,14 @@ export function ExampleQuestionView({ example, label }: { example: ExampleQuesti
       ) : null}
 
       <div className="mt-auto flex flex-col gap-1 border-t pt-2.5 text-xs">
+        {answerFields ? <AnswerFieldsKey fields={answerFields} responseType={responseType} /> : null}
         {lines ? (
           <div>
             <span className="text-muted-foreground">Solution: </span>
             <CodeBlock code={lines.join("\n")} />
           </div>
         ) : null}
-        {example.answer ? (
+        {example.answer && !answerFields ? (
           <p>
             <span className="text-muted-foreground">Answer key: </span>
             <span className={cn(example.code || example.tests ? "font-mono" : undefined)}>
@@ -92,6 +153,12 @@ export function ExampleQuestionView({ example, label }: { example: ExampleQuesti
         ) : null}
         {example.tests ? (
           <p className="text-muted-foreground">Graded by {example.tests} hidden tests, partial credit per test.</p>
+        ) : null}
+        {answerFields && example.explanation ? (
+          <p>
+            <span className="text-muted-foreground">Why: </span>
+            {example.explanation}
+          </p>
         ) : null}
         {example.grounding ? (
           <p className="text-muted-foreground">Grounded in {example.grounding}</p>

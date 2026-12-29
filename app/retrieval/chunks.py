@@ -245,13 +245,15 @@ class ChunkRetriever:
         book_ids: list[int] | None = None,
         source_kind: ChunkSourceKind | None = None,
         query: str | None = None,
+        facet: str | None = None,
     ) -> list[RetrievedChunk]:
         """Chunks for a subtopic: from its taxonomy's source books, else ``book_ids``, else the
         books of the taxonomy's own course -- never another course's books (ADR-060).
 
         ``source_kind=VIDEO`` searches the course's playable videos instead (Task 31): a
         taxonomy's source books never list them. ``query`` replaces the subtopic's own text
-        there (the clip recipe's lecture-style query).
+        there (the clip recipe's lecture-style query). ``facet`` narrows a book search to one
+        facet of the subtopic, so a round target is grounded in the passage that teaches it.
         """
         subtopic = CurriculumRepository(self._session).get_subtopic(subtopic_id)
         version = self._session.get(CurriculumVersionRow, subtopic.topic.curriculum_version_id)
@@ -267,7 +269,10 @@ class ChunkRetriever:
             scoped = book_ids
         else:
             scoped = course_book_ids(self._session, version.course_id if version else None)
-        return self.search(subtopic_query_text(subtopic), book_ids=scoped, top_k=top_k)
+        text = subtopic_query_text(subtopic)
+        if facet:
+            text = f"{text} Focus: {facet}"
+        return self.search(text, book_ids=scoped, top_k=top_k)
 
 
 def course_book_ids(session: Session, course_id: int | None) -> list[int] | None:

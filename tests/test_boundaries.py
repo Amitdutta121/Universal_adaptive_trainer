@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -369,3 +370,64 @@ def test_the_adaptive_engine_keeps_its_declared_dependencies() -> None:
         for package in forbidden:
             assert f"import {package}" not in text, f"{path.name} imports {package}"
             assert f"from {package}" not in text, f"{path.name} imports {package}"
+
+
+def _app_imports(path: Path) -> list[str]:
+    """Every ``app.*`` module ``path`` imports (top level or deferred)."""
+    found = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        match = re.match(r"\s*(?:from|import)\s+(app(?:\.[\w.]+)?)\b", line)
+        if match:
+            found.append(match.group(1))
+    return found
+
+
+def test_stimuli_and_responses_keep_their_declared_dependencies() -> None:
+    """ADR-086: the leaf packages a blueprint composes never reach into the pipelines.
+
+    They may use the domain, grading plans, settings and each other (and ``graders``); never
+    ``app.generation``, ``app.adaptive``, ``app.persistence``, ``app.web`` -- nor the legacy
+    ``app.question_types`` / ``app.figures`` they replace.
+    """
+    root = Path(__file__).resolve().parents[1] / "app"
+    allowed = re.compile(
+        r"^app\.(domain|assessment\.specs|config|stimuli|responses"
+        r"|validation\.report|validation\.runner)(\.|$)"
+    )
+    files = sorted((root / "stimuli").rglob("*.py")) + sorted((root / "responses").rglob("*.py"))
+    assert files
+    for path in files:
+        for module in _app_imports(path):
+            assert allowed.match(module), f"{path.relative_to(root)} imports {module}"
+
+
+def test_the_blueprint_registry_does_not_import_the_pipelines() -> None:
+    path = Path(__file__).resolve().parents[1] / "app" / "assessment" / "blueprints.py"
+    forbidden = re.compile(r"^app\.(generation|adaptive|persistence|web|question_types)(\.|$)")
+    for module in _app_imports(path):
+        assert not forbidden.match(module), f"blueprints.py imports {module}"
+
+
+def test_graders_never_import_the_app() -> None:
+    graders_root = Path(__file__).resolve().parents[1] / "graders"
+    for path in graders_root.rglob("*.py"):
+        assert _app_imports(path) == [], f"{path.name} imports the app"
+
+
+def test_stimuli_and_responses_import_in_a_clean_process() -> None:
+    root = Path(__file__).resolve().parents[1]
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; import app.assessment.blueprints; "
+            "bad = [m for m in sys.modules if m.startswith(('app.generation', 'app.persistence', "
+            "'app.adaptive', 'app.web', 'app.question_types'))]; "
+            "assert not bad, bad",
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "PYTHONPATH": str(root)},
+    )
+    assert completed.returncode == 0, completed.stderr

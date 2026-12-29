@@ -34,7 +34,7 @@ export function CoverageScreen() {
 
       {report ? (
         report.curriculum_version_id === null ? (
-          <EmptyState title="No taxonomy yet" hint="Create one on the Curriculum page." />
+          <EmptyState title="No taxonomy yet" hint="Create one on the Syllabus page." />
         ) : report.total_cells === 0 ? (
           <EmptyState title="This taxonomy has no subtopics" />
         ) : (

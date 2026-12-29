@@ -15,6 +15,7 @@ from app.domain.enums import Difficulty
 from app.domain.mastery import (
     DEFAULT_BKT_PARAMETERS,
     INITIAL_SUBTOPIC_WEAKNESS,
+    MAX_SUBTOPIC_WEAKNESS,
     BKTParameters,
     difficulty_for_mastery,
 )
@@ -123,7 +124,11 @@ class TestUpdateWeakness:
         assert update_weakness(INITIAL_SUBTOPIC_WEAKNESS, 100.0) < INITIAL_SUBTOPIC_WEAKNESS
 
     def test_a_zero_score_holds_weakness_at_the_maximum(self) -> None:
-        assert update_weakness(INITIAL_SUBTOPIC_WEAKNESS, 0.0) == INITIAL_SUBTOPIC_WEAKNESS
+        assert update_weakness(MAX_SUBTOPIC_WEAKNESS, 0.0) == MAX_SUBTOPIC_WEAKNESS
+
+    def test_a_wrong_answer_lifts_a_subtopic_above_untouched_ones(self) -> None:
+        """ADR-096: the roulette is drawn toward a mistake."""
+        assert update_weakness(INITIAL_SUBTOPIC_WEAKNESS, 0.0) > INITIAL_SUBTOPIC_WEAKNESS
 
     def test_a_zero_score_raises_a_lowered_weakness(self) -> None:
         assert update_weakness(0.2, 0.0) > 0.2
@@ -142,8 +147,11 @@ class TestUpdateWeakness:
         """Zero weight would remove it from roulette permanently (ADR-041)."""
         assert MIN_SUBTOPIC_WEAKNESS > 0.0
 
-    def test_it_never_exceeds_the_starting_weakness(self) -> None:
-        assert update_weakness(INITIAL_SUBTOPIC_WEAKNESS, 0.0) <= INITIAL_SUBTOPIC_WEAKNESS
+    def test_it_never_exceeds_the_maximum(self) -> None:
+        weakness = INITIAL_SUBTOPIC_WEAKNESS
+        for _ in range(50):
+            weakness = update_weakness(weakness, 0.0)
+        assert weakness <= MAX_SUBTOPIC_WEAKNESS
 
     def test_a_floored_subtopic_recovers_after_a_failure(self) -> None:
         recovered = update_weakness(MIN_SUBTOPIC_WEAKNESS, 0.0)
@@ -158,3 +166,73 @@ class TestUpdateWeakness:
     def test_an_out_of_range_weakness_is_rejected(self, weakness: float) -> None:
         with pytest.raises(ValueError):
             update_weakness(weakness, 50.0)
+
+
+def test_only_a_correct_hard_answer_crosses_the_topic_ceiling() -> None:
+    """ADR-094/095: a topic retires only after a hard question is answered right."""
+    from app.domain.mastery import (
+        MEDIUM_MASTERY_CEILING,
+        TOPIC_ADVANCE_CEILING,
+        bkt_parameters_for,
+        difficulty_for_mastery,
+    )
+
+    just_below_hard = MEDIUM_MASTERY_CEILING - 1e-9
+    for level in (Difficulty.EASY, Difficulty.MEDIUM):
+        crossed = update_mastery(just_below_hard, 100.0, bkt_parameters_for(level))
+        assert crossed < TOPIC_ADVANCE_CEILING
+    p, steps, served = DEFAULT_BKT_PARAMETERS.p_init, 0, []
+    while p < TOPIC_ADVANCE_CEILING:
+        assert steps < 20
+        level = difficulty_for_mastery(p)
+        served.append(level)
+        p, steps = update_mastery(p, 100.0, bkt_parameters_for(level)), steps + 1
+    assert served[-1] is Difficulty.HARD
+    assert served == [Difficulty.EASY] * 2 + [Difficulty.MEDIUM] * 2 + [Difficulty.HARD]
+
+
+def test_a_hard_question_weighs_more_when_right_and_less_when_wrong() -> None:
+    """ADR-098."""
+    from app.domain.mastery import bkt_parameters_for
+
+    easy, hard = bkt_parameters_for(Difficulty.EASY), bkt_parameters_for(Difficulty.HARD)
+    assert update_mastery(0.52, 100.0, hard) > update_mastery(0.52, 100.0, easy)
+    assert update_mastery(0.52, 0.0, hard) > update_mastery(0.52, 0.0, easy)
+
+
+def test_one_wrong_answer_does_not_send_medium_mastery_back_to_the_start() -> None:
+    """ADR-095: with p_slip 0.15 a miss at 0.57 lands near 0.24, not 0.11."""
+    assert update_mastery(0.57, 0.0) > 0.2
+
+
+def test_a_true_false_guess_counts_for_less_than_a_passing_program() -> None:
+    """ADR-099: the guess comes from the format, so a coin-flip answer is weaker evidence."""
+    from app.domain.mastery import bkt_parameters_for
+
+    true_false = bkt_parameters_for(Difficulty.MEDIUM, 0.5)
+    choice = bkt_parameters_for(Difficulty.MEDIUM, 0.25)
+    written = bkt_parameters_for(Difficulty.MEDIUM, 0.0)
+    assert (true_false.p_guess, choice.p_guess, written.p_guess) == (0.5, 0.25, 0.10)
+    assert (
+        update_mastery(0.52, 100.0, true_false)
+        < update_mastery(0.52, 100.0, choice)
+        < update_mastery(0.52, 100.0, written)
+    )
+
+
+def test_a_written_answer_has_a_floor_by_difficulty() -> None:
+    from app.domain.mastery import CONSTRUCTED_GUESS, bkt_parameters_for
+
+    for level, floor in CONSTRUCTED_GUESS.items():
+        assert bkt_parameters_for(level, 0.0).p_guess == floor
+
+
+def test_below_the_hard_band_an_answer_cannot_finish_the_topic() -> None:
+    """ADR-099: a passing program at 0.84 would jump past the ceiling without the hold."""
+    from app.adaptive.state import hold_short_of_ceiling
+    from app.domain.mastery import TOPIC_ADVANCE_CEILING, bkt_parameters_for
+
+    jumped = update_mastery(0.84, 100.0, bkt_parameters_for(Difficulty.MEDIUM, 0.0))
+    assert jumped >= TOPIC_ADVANCE_CEILING
+    assert hold_short_of_ceiling(0.84, jumped) < TOPIC_ADVANCE_CEILING
+    assert hold_short_of_ceiling(0.90, 0.97) == 0.97

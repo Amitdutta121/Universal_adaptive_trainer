@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import type { QuestionFigure } from "@/lib/api/types";
 import type {
   Difficulty,
   QuestionDetail,
@@ -31,12 +32,14 @@ export function useReviewForm(detail: QuestionDetail | null) {
   const [promptEdit, setPromptEdit] = useState("");
   const [referenceEdit, setReferenceEdit] = useState("");
   const [testsEdit, setTestsEdit] = useState("");
+  const [figureEdit, setFigureEdit] = useState<QuestionFigure | null>(null);
+  // A figure edit the browser already knows cannot be sent (chart JSON that does not parse).
+  const [figureError, setFigureError] = useState<string | null>(null);
   // The professor's final difficulty and subtopics. Always sent with the review; the
   // backend compares them to the judges' answers to decide who was right.
   const [difficulty, setDifficulty] = useState<Difficulty>("medium");
+  // Preset from the judges; the professor changes them only to correct a judge.
   const [subtopicIds, setSubtopicIds] = useState<number[]>([]);
-  const [difficultyConfirmed, setDifficultyConfirmed] = useState(false);
-  const [subtopicsConfirmed, setSubtopicsConfirmed] = useState(false);
 
   useEffect(() => {
     if (!detail) return;
@@ -46,10 +49,10 @@ export function useReviewForm(detail: QuestionDetail | null) {
     setPromptEdit(detail.question.prompt);
     setReferenceEdit(detail.reference_solution ?? "");
     setTestsEdit(detail.tests ?? "");
+    setFigureEdit(detail.question.figure ?? null);
+    setFigureError(null);
     setDifficulty(presetDifficulty(detail));
     setSubtopicIds(presetSubtopicIds(detail));
-    setDifficultyConfirmed(false);
-    setSubtopicsConfirmed(false);
   }, [detail]);
 
   const changedFields = useMemo(() => {
@@ -58,8 +61,14 @@ export function useReviewForm(detail: QuestionDetail | null) {
     if (promptEdit !== detail.question.prompt) fields.push("prompt");
     if (referenceEdit !== (detail.reference_solution ?? "")) fields.push("reference_solution");
     if (testsEdit !== (detail.tests ?? "")) fields.push("tests");
+    if (
+      figureEdit !== null &&
+      JSON.stringify(figureEdit) !== JSON.stringify(detail.question.figure ?? null)
+    ) {
+      fields.push("figure");
+    }
     return fields;
-  }, [detail, promptEdit, referenceEdit, testsEdit]);
+  }, [detail, promptEdit, referenceEdit, testsEdit, figureEdit]);
 
   const effectiveDecision: ReviewDecision =
     decision === "approve" && changedFields.length > 0 ? "edit" : decision;
@@ -77,20 +86,14 @@ export function useReviewForm(detail: QuestionDetail | null) {
     setReferenceEdit,
     testsEdit,
     setTestsEdit,
+    figureEdit,
+    setFigureEdit,
+    figureError,
+    setFigureError,
     difficulty,
-    setDifficulty: (value: Difficulty) => {
-      setDifficulty(value);
-      setDifficultyConfirmed(true);
-    },
+    setDifficulty,
     subtopicIds,
-    setSubtopicIds: (value: number[]) => {
-      setSubtopicIds(value);
-      setSubtopicsConfirmed(true);
-    },
-    difficultyConfirmed,
-    subtopicsConfirmed,
-    confirmDifficulty: () => setDifficultyConfirmed(true),
-    confirmSubtopics: () => setSubtopicsConfirmed(true),
+    setSubtopicIds,
     changedFields,
     effectiveDecision,
     isInlineEditing: decision === "edit" || effectiveDecision === "edit",

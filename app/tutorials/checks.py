@@ -31,7 +31,7 @@ def check_recipe(recipe: TutorialRecipe) -> list[str]:
         problems.append(f"{where}: 'trace_matches' needs the python_trace tool")
     if recipe.tool is RecipeTool.PYTHON_TRACE and RecipeCheck.TRACE_MATCHES not in recipe.checks:
         problems.append(f"{where}: a python_trace recipe must list the 'trace_matches' check")
-    for field in ("fits", "guidance_levels", "inputs", "checks"):
+    for field in ("guidance_levels", "inputs", "checks"):
         values = getattr(recipe, field)
         if len(values) != len(set(values)):
             problems.append(f"{where}: field '{field}' repeats a value")

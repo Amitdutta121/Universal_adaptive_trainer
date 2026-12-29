@@ -193,7 +193,7 @@ export function DraftWithAiForm({
         </div>
       ) : (
         <DialogHeader>
-          <DialogTitle>Draft a curriculum with AI</DialogTitle>
+          <DialogTitle>Draft a syllabus with AI</DialogTitle>
           <DialogDescription>
             Describe the course. The AI proposes topics and subtopics, and the draft opens in the
             builder for you to review; nothing is saved until you save it there.
@@ -345,7 +345,7 @@ export function DraftWithAiForm({
       {panel ? (
         <Button type="submit" className="w-full" disabled={!ready || draft.isPending}>
           <Sparkles />
-          {draft.isPending ? "Drafting…" : initial ? "Draft again" : "Draft curriculum"}
+          {draft.isPending ? "Drafting…" : initial ? "Draft again" : "Draft syllabus"}
         </Button>
       ) : (
         <DialogFooter>
@@ -354,7 +354,7 @@ export function DraftWithAiForm({
           </Button>
           <Button type="submit" disabled={!ready || draft.isPending}>
             <Sparkles />
-            {draft.isPending ? "Drafting…" : "Draft curriculum"}
+            {draft.isPending ? "Drafting…" : "Draft syllabus"}
           </Button>
         </DialogFooter>
       )}

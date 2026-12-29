@@ -12,7 +12,6 @@ vi.mock("@/app/courses/[courseId]/review/components/review-question-content", ()
 }));
 vi.mock("@/app/courses/[courseId]/review/components/review-feedback", () => ({
   JudgeRail: () => null,
-  ValidationSummary: () => null,
 }));
 vi.mock("@/app/courses/[courseId]/review/use-review-form", () => ({
   useReviewForm: () => {

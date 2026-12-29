@@ -7,7 +7,16 @@ import { useEffect, useId, useState } from "react";
  * `securityLevel: "strict"`: no click handlers, html labels sanitised. A diagram that does not
  * parse shows its source instead.
  */
-export function MermaidBlock({ source, caption }: { source: string; caption?: string }) {
+export function MermaidBlock({
+  source,
+  caption,
+  alt,
+}: {
+  source: string;
+  caption?: string;
+  /** What the diagram shows, for screen readers. */
+  alt?: string;
+}) {
   const id = `mermaid-${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
   const [svg, setSvg] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -18,11 +27,20 @@ export function MermaidBlock({ source, caption }: { source: string; caption?: st
     setFailed(false);
     import("mermaid")
       .then(async ({ default: mermaid }) => {
-        mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: "neutral" });
+        // suppressErrorRendering: on a parse error mermaid would otherwise append its own
+        // "Syntax error in text" svg to <body>, outside this block, and leave it there.
+        mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: "strict",
+          theme: "neutral",
+          suppressErrorRendering: true,
+        });
         const result = await mermaid.render(id, source);
         if (!cancelled) setSvg(result.svg);
       })
       .catch(() => {
+        // The scratch container mermaid renders into is left behind when it throws.
+        document.getElementById(`d${id}`)?.remove();
         if (!cancelled) setFailed(true);
       });
     return () => {
@@ -42,6 +60,8 @@ export function MermaidBlock({ source, caption }: { source: string; caption?: st
       ) : svg ? (
         <div
           className="overflow-x-auto [&_svg]:mx-auto"
+          role="img"
+          aria-label={alt || caption || "Diagram"}
           // biome-ignore lint/security/noDangerouslySetInnerHtml: mermaid's own svg, sanitised by it under securityLevel "strict"
           dangerouslySetInnerHTML={{ __html: svg }}
         />

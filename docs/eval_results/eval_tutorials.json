@@ -1,0 +1,109 @@
+{
+  "model": "gpt-5-mini",
+  "summary": {
+    "valid_blocks": "9/9",
+    "first_attempt_valid": 9,
+    "model_calls": 9
+  },
+  "results": [
+    {
+      "id": "range_misconception_worked",
+      "category": "misconception_line",
+      "passed": true,
+      "seconds": 6.0,
+      "problems": [],
+      "status": "draft",
+      "error": null,
+      "text": "{\"markdown\": \"**Misconception:** `range(n)` gives 1..n (so it includes n).\\n\\nCorrection: range(n) produces 0, 1, ..., n-1 and stops before n; to get numbers starting at 1 use range(1, n+1). Worked example and explanation: a for loop runs its body once per item of the sequence returned by range, you can use an accumulator like total = 0 to sum those items, and the loop variable keeps its last value after the loop ends.\\n\\n```python\\ntotal = 0\\nfor i in range(1, 4):  # range(1,4) is 1,2,3 (range(4) would be 0,1,2)\\n    total = total + i\\nprint(total, i)\\n```\"}",
+      "attempts": 1
+    },
+    {
+      "id": "print_vs_return_misconception_cue",
+      "category": "misconception_line",
+      "passed": true,
+      "seconds": 4.3,
+      "problems": [],
+      "status": "draft",
+      "error": null,
+      "text": "{\"markdown\": \"**Misconception: printing a result is the same as returning it \u2014 you can assign what a function prints.**\\n\\nPrinting only displays a value; only return sends a value back to the caller and ends the function immediately, and a function with no return statement returns None.\"}",
+      "attempts": 1
+    },
+    {
+      "id": "string_immutability_misconception_faded",
+      "category": "misconception_line",
+      "passed": true,
+      "seconds": 4.2,
+      "problems": [],
+      "status": "draft",
+      "error": null,
+      "text": "{\"markdown\": \"**Misconception:** Strings are mutable and methods like `s.upper()` change the string `s` in place.\\n\\nCorrection: Strings are immutable \u2014 string methods return new strings and do not modify the original, so you must assign the result (for example `s = s.upper()`) to keep it; other methods behave similarly (`split` returns a list, `join` builds a new string, `strip` and `replace` return new strings, and slicing produces new substrings).\\n\\n```python\\ns = \\\" hello,world \\\"\\nnew = s.strip().replace(\\\" \\\", \\\"_\\\")  # methods return new strings; assign if you want to keep\\nparts = new.split(\\\",\\\")\\n```\\n\\nTry running the code and also call a method without assignment (e.g. `s.upper()` alone) to see that `s` does not change \u2014 compare values before and after to confirm immutability, and experiment with a slice like `s[1:4]` to get a new substring.\"}",
+      "attempts": 1
+    },
+    {
+      "id": "sort_returns_none_misconception",
+      "category": "misconception_line",
+      "passed": true,
+      "seconds": 5.8,
+      "problems": [],
+      "status": "draft",
+      "error": null,
+      "text": "{\"markdown\": \"**Misconception:** Doing `a = a.sort()` gives you a sorted list (so it's safe to assign the result).\\n\\nThis is wrong: `sort()` sorts the list in place and returns `None`, so `a = a.sort()` replaces your list with `None`. Use `sorted(a)` if you want a new sorted list and keep the original, or call `a.sort()` without assignment to mutate `a` in place.\\n\\nWorked explanation: `sort()` mutates the existing list and returns `None` (so assigning its return value loses the list object). `sorted(a)` constructs and returns a new list, leaving `a` unchanged. If other names alias the same list (e.g., `b = a`), an in-place `a.sort()` affects `b` as well; `sorted(a)` creates a separate object so aliases are not affected.\\n\\nExample:\\n\\n```python\\na = [3, 1]\\n# Wrong: a = a.sort()   # a becomes None because sort() returns None\\nb = sorted(a)          # b is a new sorted list; a is unchanged\\n```\"}",
+      "attempts": 1
+    },
+    {
+      "id": "elif_flow_worked",
+      "category": "topic_flow",
+      "passed": true,
+      "seconds": 3.9,
+      "problems": [],
+      "status": "draft",
+      "error": null,
+      "text": "{\"mermaid\": \"flowchart TD\\nA[\\\"Start: if statement\\\"] --> B[\\\"Evaluate condition\\\"]\\nB --> C{\\\"Condition True?\\\"}\\nC -- \\\"yes\\\" --> D[\\\"Run indented if-block\\\"]\\nC -- \\\"no\\\" --> E[\\\"Check elifs in order\\\"]\\nE --> F{\\\"Elif condition True?\\\"}\\nF -- \\\"yes\\\" --> G[\\\"Run first true elif-block; skip rest\\\"]\\nF -- \\\"no\\\" --> H[\\\"Run optional else block (otherwise)\\\"]\\nD --> I[\\\"Indentation marks the block (non-indented is outside)\\\"]\\nG --> I\\nH --> I\", \"caption\": \"Notice that conditions are tested in order (if then elifs) and only the first True branch runs; indentation defines each branch's block.\"}",
+      "attempts": 1
+    },
+    {
+      "id": "while_flow_faded",
+      "category": "topic_flow",
+      "passed": true,
+      "seconds": 7.8,
+      "problems": [],
+      "status": "draft",
+      "error": null,
+      "text": "{\"mermaid\": \"flowchart TD\\nA[\\\"Start\\\"] --> B[\\\"Check condition\\\"]\\nB[\\\"Check condition\\\"] --> C[\\\"Condition True?\\\"]\\nC[\\\"Condition True?\\\"] -- \\\"yes\\\" --> D[\\\"Body executes\\\"]\\nC[\\\"Condition True?\\\"] -- \\\"no\\\" --> H[\\\"Exit loop\\\"]\\nD[\\\"Body executes\\\"] --> E[\\\"continue skips rest and re-checks\\\"]\\nD[\\\"Body executes\\\"] --> F[\\\"break leaves loop at once\\\"]\\nE[\\\"continue skips rest and re-checks\\\"] --> B[\\\"Check condition\\\"]\\nF[\\\"break leaves loop at once\\\"] --> H[\\\"Exit loop\\\"]\\nD[\\\"Body executes\\\"] --> G[\\\"Condition unchanged -> infinite loop\\\"]\", \"caption\": \"Notice the loop checks the condition before each pass and how continue/break change control; decide how the \\\"Condition unchanged -> infinite loop\\\" node connects back (what to look for: whether the body ever alters the condition).\"}",
+      "attempts": 1
+    },
+    {
+      "id": "dict_iteration_flow_cue",
+      "category": "topic_flow",
+      "passed": true,
+      "seconds": 4.5,
+      "problems": [],
+      "status": "draft",
+      "error": null,
+      "text": "{\"mermaid\": \"flowchart TD\\nA[\\\"loop visits keys\\\"]\\nB[\\\"use values() or items()\\\"]\\nC[\\\"counting pattern with get()\\\"]\\nA --> B\\nB --> C\", \"caption\": \"Notice that plain looping yields keys, values() or items() give values or pairs, and counting uses counts[word] = counts.get(word, 0) + 1.\"}",
+      "attempts": 1
+    },
+    {
+      "id": "accumulator_stepper_worked",
+      "category": "code_trace_stepper",
+      "passed": true,
+      "seconds": 9.0,
+      "problems": [],
+      "status": "draft",
+      "error": null,
+      "text": "{\"title\": \"For loops, range, and accumulators\", \"code\": \"total = 0\\nfor i in range(5):\\n    total = total + i\\nfor j in range(10, 0, -3):\\n    total = total + j\\nlast = i\\nprint(total)\\nprint(j)\\nprint(last)\\n\", \"trace\": [{\"line\": 1, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {}, \"stdout\": \"\", \"value\": null}, {\"line\": 2, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"0\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 3, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"0\", \"i\": \"0\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 2, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"0\", \"i\": \"0\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 3, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"0\", \"i\": \"1\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 2, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"1\", \"i\": \"1\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 3, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"1\", \"i\": \"2\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 2, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"3\", \"i\": \"2\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 3, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"3\", \"i\": \"3\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 2, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"6\", \"i\": \"3\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 3, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"6\", \"i\": \"4\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 2, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"10\", \"i\": \"4\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 4, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"10\", \"i\": \"4\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 5, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"10\", \"i\": \"4\", \"j\": \"10\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 4, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"20\", \"i\": \"4\", \"j\": \"10\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 5, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"20\", \"i\": \"4\", \"j\": \"7\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 4, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"27\", \"i\": \"4\", \"j\": \"7\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 5, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"27\", \"i\": \"4\", \"j\": \"4\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 4, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"31\", \"i\": \"4\", \"j\": \"4\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 5, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"31\", \"i\": \"4\", \"j\": \"1\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 4, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"32\", \"i\": \"4\", \"j\": \"1\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 6, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"32\", \"i\": \"4\", \"j\": \"1\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 7, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"32\", \"i\": \"4\", \"j\": \"1\", \"last\": \"4\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 8, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"32\", \"i\": \"4\", \"j\": \"1\", \"last\": \"4\"}, \"stdout\": \"32\\n\", \"value\": null}, {\"line\": 9, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"total\": \"32\", \"i\": \"4\", \"j\": \"1\", \"last\": \"4\"}, \"stdout\": \"32\\n1\\n\", \"value\": null}, {\"line\": 9, \"event\": \"end\", \"function\": \"<module>\", \"locals\": {\"total\": \"32\", \"i\": \"4\", \"j\": \"1\", \"last\": \"4\"}, \"stdout\": \"32\\n1\\n4\\n\", \"value\": null}], \"notes\": [{\"line\": 1, \"note\": \"Create an accumulator variable total and set it to 0 before any loops run.\"}, {\"line\": 2, \"note\": \"Start a for loop that assigns i each value from range(5), i.e., 0 up to 4, running the loop body once per value.\"}, {\"line\": 3, \"note\": \"Add the current loop value i to total and store the result back in total on each iteration.\"}, {\"line\": 4, \"note\": \"Start a second for loop that assigns j the sequence produced by range(10, 0, -3), counting down by 3 and stopping before 0.\"}, {\"line\": 5, \"note\": \"Add the current loop value j to total and store the result back in total for each j visited.\"}, {\"line\": 6, \"note\": \"Copy the current value of i (the loop variable from the first loop) into a new variable named last, showing the loop variable persists after the loop.\"}, {\"line\": 7, \"note\": \"Print the current value of total, producing one line of program output.\"}, {\"line\": 8, \"note\": \"Print the current value of j, producing another line of program output and showing j still exists after its loop.\"}, {\"line\": 9, \"note\": \"Print the value stored in last, showing the saved final value of the first loop's variable.\"}]}",
+      "attempts": 1
+    },
+    {
+      "id": "scope_stepper_faded",
+      "category": "code_trace_stepper",
+      "passed": true,
+      "seconds": 8.7,
+      "problems": [],
+      "status": "draft",
+      "error": null,
+      "text": "{\"title\": \"Local vs global names and global declaration\", \"code\": \"x = 10\\n\\ndef assign_local():\\n    x = 5\\n    print(\\\"assign_local x =\\\", x)\\n\\ndef modify_global():\\n    global x\\n    x = 20\\n    print(\\\"modify_global x =\\\", x)\\n\\nprint(\\\"initial x =\\\", x)\\nassign_local()\\nprint(\\\"after assign_local global x =\\\", x)\\nmodify_global()\\nprint(\\\"final x =\\\", x)\\n\", \"trace\": [{\"line\": 1, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {}, \"stdout\": \"\", \"value\": null}, {\"line\": 3, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"x\": \"10\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 7, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"x\": \"10\", \"assign_local\": \"<function assign_local>\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 12, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"x\": \"10\", \"assign_local\": \"<function assign_local>\", \"modify_global\": \"<function modify_global>\"}, \"stdout\": \"\", \"value\": null}, {\"line\": 13, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"x\": \"10\", \"assign_local\": \"<function assign_local>\", \"modify_global\": \"<function modify_global>\"}, \"stdout\": \"initial x = 10\\n\", \"value\": null}, {\"line\": 3, \"event\": \"call\", \"function\": \"assign_local\", \"locals\": {}, \"stdout\": \"initial x = 10\\n\", \"value\": null}, {\"line\": 4, \"event\": \"line\", \"function\": \"assign_local\", \"locals\": {}, \"stdout\": \"initial x = 10\\n\", \"value\": null}, {\"line\": 5, \"event\": \"line\", \"function\": \"assign_local\", \"locals\": {\"x\": \"5\"}, \"stdout\": \"initial x = 10\\n\", \"value\": null}, {\"line\": 5, \"event\": \"return\", \"function\": \"assign_local\", \"locals\": {\"x\": \"5\"}, \"stdout\": \"initial x = 10\\nassign_local x = 5\\n\", \"value\": \"None\"}, {\"line\": 14, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"x\": \"10\", \"assign_local\": \"<function assign_local>\", \"modify_global\": \"<function modify_global>\"}, \"stdout\": \"initial x = 10\\nassign_local x = 5\\n\", \"value\": null}, {\"line\": 15, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"x\": \"10\", \"assign_local\": \"<function assign_local>\", \"modify_global\": \"<function modify_global>\"}, \"stdout\": \"initial x = 10\\nassign_local x = 5\\nafter assign_local global x = 10\\n\", \"value\": null}, {\"line\": 7, \"event\": \"call\", \"function\": \"modify_global\", \"locals\": {}, \"stdout\": \"initial x = 10\\nassign_local x = 5\\nafter assign_local global x = 10\\n\", \"value\": null}, {\"line\": 9, \"event\": \"line\", \"function\": \"modify_global\", \"locals\": {}, \"stdout\": \"initial x = 10\\nassign_local x = 5\\nafter assign_local global x = 10\\n\", \"value\": null}, {\"line\": 10, \"event\": \"line\", \"function\": \"modify_global\", \"locals\": {}, \"stdout\": \"initial x = 10\\nassign_local x = 5\\nafter assign_local global x = 10\\n\", \"value\": null}, {\"line\": 10, \"event\": \"return\", \"function\": \"modify_global\", \"locals\": {}, \"stdout\": \"initial x = 10\\nassign_local x = 5\\nafter assign_local global x = 10\\nmodify_global x = 20\\n\", \"value\": \"None\"}, {\"line\": 16, \"event\": \"line\", \"function\": \"<module>\", \"locals\": {\"x\": \"20\", \"assign_local\": \"<function assign_local>\", \"modify_global\": \"<function modify_global>\"}, \"stdout\": \"initial x = 10\\nassign_local x = 5\\nafter assign_local global x = 10\\nmodify_global x = 20\\n\", \"value\": null}, {\"line\": 16, \"event\": \"end\", \"function\": \"<module>\", \"locals\": {\"x\": \"20\", \"assign_local\": \"<function assign_local>\", \"modify_global\": \"<function modify_global>\"}, \"stdout\": \"initial x = 10\\nassign_local x = 5\\nafter assign_local global x = 10\\nmodify_global x = 20\\nfinal x = 20\\n\", \"value\": null}], \"notes\": [{\"line\": 1, \"note\": \"Create a module-level (global) name x and bind it to 10.\"}, {\"line\": 2, \"note\": \"Define a function assign_local; parameters and names assigned inside will be local to this function.\"}, {\"line\": 3, \"note\": \"Assigning to x here creates a new local name x that is distinct from the global x.\"}, {\"line\": 4, \"note\": \"When assign_local runs, it prints the local x created in this function.\"}, {\"line\": 5, \"note\": \"Define a function modify_global that will intend to change the module-level name.\"}, {\"line\": 6, \"note\": \"The global declaration tells Python that x inside this function refers to the module-level name, not a new local.\"}, {\"line\": 7, \"note\": \"Assigning to x here will rebind the global x when modify_global runs.\"}]}",
+      "attempts": 1
+    }
+  ]
+}

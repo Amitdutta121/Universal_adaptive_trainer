@@ -19,7 +19,12 @@ from pydantic_ai import DeferredToolRequests
 from pydantic_ai.messages import ToolReturnPart
 from sqlalchemy import select
 
-from app.agent.approvals import APPROVAL_REQUIRED, PlannedRun, open_plan, store_plan
+from app.agent.approvals import (
+    APPROVAL_REQUIRED,
+    PlannedRun,
+    open_plan,
+    store_plan,
+)
 from app.agent.tools import (
     CurriculumTree,
     PricedPlan,
@@ -292,7 +297,8 @@ def _events(body: str) -> list[dict]:
     return [json.loads(line[6:]) for line in body.splitlines() if line.startswith("data: ")]
 
 
-def _agent_request(client: TestClient, **body) -> list[dict]:
+def _agent_request(client: TestClient, *, errors: bool = False, **body) -> list[dict]:
+    """The run's events. ``errors``: a ``RUN_ERROR`` is expected, so it is not refused here."""
     payload = {
         "threadId": "t1",
         "runId": body.pop("runId", "r1"),
@@ -305,7 +311,8 @@ def _agent_request(client: TestClient, **body) -> list[dict]:
     response = client.post("/api/agent", json=payload, headers={"Accept": "text/event-stream"})
     assert response.status_code == 200, response.text
     events = _events(response.text)
-    assert not [e for e in events if e["type"] == "RUN_ERROR"], events
+    if not errors:
+        assert not [e for e in events if e["type"] == "RUN_ERROR"], events
     return events
 
 
@@ -321,7 +328,12 @@ def test_over_ag_ui_only_the_resume_click_approves(
 
     Pydantic AI would take that message as the call's result and never run the tool, so a
     click in the real panel saved nothing (found in the Checkpoint I run, 2026-10-22).
+
+    A payload that is not ``{"approved": <bool>}`` fails the ``responseSchema`` the interrupt
+    advertises; since pydantic-ai 2.63 that ends the run with a ``RUN_ERROR``, and still
+    approves nothing.
     """
+    malformed = not isinstance(payload.get("approved"), bool)
     configured_app.dependency_overrides[get_agent_model] = lambda: scripted(
         ("approve_curriculum", {"document": DOCUMENT}), final="Saved."
     )
@@ -353,13 +365,18 @@ def test_over_ag_ui_only_the_resume_click_approves(
         "toolCallId": call["toolCallId"],
         "content": json.dumps(payload),
     }
-    _agent_request(
+    resumed = _agent_request(
         client,
+        errors=malformed,
         runId="r2",
         messages=[user, assistant, *([echo] if echoed else [])],
         resume=[{"interruptId": interrupt["id"], "status": "resolved", "payload": payload}],
     )
     assert _count(CurriculumVersionRow) == saved
+    run_errors = [e for e in resumed if e["type"] == "RUN_ERROR"]
+    assert bool(run_errors) == malformed, resumed
+    if malformed:
+        assert "responseSchema" in run_errors[0]["message"]
 
 
 def test_a_client_tool_message_alone_does_not_approve(
@@ -412,4 +429,5 @@ def test_approval_card_arguments_are_the_wire_shape() -> None:
         "import_material": ["url", "title", "transcript"],
         "save_recipe": ["yaml"],
         "decide_recipe": ["recipe_id", "curriculum_version_id", "approved"],
+        "publish_quiz": ["quiz_id"],
     }

@@ -135,7 +135,7 @@ export function GenerateScreen() {
                     {approvedCurriculum.data.version.label}
                   </p>
                   <p className="text-muted-foreground text-sm leading-6">
-                    Every generated question is grounded in approved curriculum version{" "}
+                    Every generated question is grounded in approved syllabus version{" "}
                     <span className="font-mono text-foreground">
                       {approvedCurriculum.data.version.id}
                     </span>

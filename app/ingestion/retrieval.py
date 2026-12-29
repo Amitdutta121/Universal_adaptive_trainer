@@ -7,6 +7,7 @@ book, heading path and pages it came from (:meth:`app.domain.chunks.Chunk.citati
 
 from __future__ import annotations
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.domain.chunks import Chunk
@@ -24,6 +25,7 @@ class SourceRetrieval:
     """Reads a book's chunks for grounding and display."""
 
     def __init__(self, session: Session) -> None:
+        self._session = session
         self._chunks = ChunkRepository(session)
 
     def get_chunk(self, chunk_id: str) -> Chunk:
@@ -33,6 +35,27 @@ class SourceRetrieval:
             NotFoundError: if no such chunk exists.
         """
         return chunk_from_row(self._chunks.get(chunk_id))
+
+    def grounding(self, chunk_id: str) -> tuple[Chunk, str]:
+        """A chunk and the text a question is grounded in: it plus its neighbours.
+
+        A chunk is about a thousand characters and often starts or ends mid-sentence (a
+        definition one chunk before, a sentence cut off). The previous and next chunk of the
+        same book version complete it. Generation, the judges and the generatability check
+        all read this text, so they agree on what the source teaches.
+        """
+        chunk = self.get_chunk(chunk_id)
+        rows = self._session.scalars(
+            select(ChunkRow)
+            .where(
+                ChunkRow.book_id == chunk.book_id,
+                ChunkRow.book_version == chunk.book_version,
+                ChunkRow.ordinal.in_((chunk.ordinal - 1, chunk.ordinal, chunk.ordinal + 1)),
+            )
+            .order_by(ChunkRow.ordinal)
+        ).all()
+        text = "\n\n".join(row.text for row in rows) if rows else chunk.text
+        return chunk, text
 
     def chunks_in_book(self, book_id: int, *, page: int | None = None) -> list[Chunk]:
         """The current version's chunks in reading order; with ``page``, those covering it."""

@@ -82,7 +82,15 @@ _Dumper.add_representer(
 
 def dump_style(style: QuestionStyle) -> str:
     """The style as a library file: ``styles/<subject>/<id>.yaml`` (subject left to the path)."""
-    data = style.model_dump(mode="json", by_alias=True, exclude_defaults=True, exclude={"subject"})
+    # A blueprint style's question type is worked out from its blueprint, so it is not written.
+    exclude = {"subject", "response_type"}
+    if style.blueprint_id:
+        exclude.add("question_type")
+    data = style.model_dump(mode="json", by_alias=True, exclude_defaults=True, exclude=exclude)
+    # A stimulus's ``kind`` is its default but is what tells the kinds apart: keep it whole.
+    for example, dumped in zip(style.examples, data.get("examples", []), strict=False):
+        if example.stimulus is not None:
+            dumped["stimulus"] = example.stimulus.model_dump(mode="json")
     return yaml.dump(data, Dumper=_Dumper, sort_keys=False, allow_unicode=True, width=100)
 
 

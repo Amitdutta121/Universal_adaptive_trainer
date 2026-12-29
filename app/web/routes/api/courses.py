@@ -8,18 +8,26 @@ books and taxonomies, and what removing one should do to them is undecided.
 
 from __future__ import annotations
 
+import uuid
+
 from fastapi import APIRouter, status
+from sqlalchemy.orm import Session
 
 from app.assessment import catalog
+from app.assessment.blueprints import BLUEPRINTS, BLUEPRINTS_BY_ID, offerable_blueprints
 from app.courses.overview import SETUP_STEPS, build_overview
 from app.errors import DomainRuleError
+from app.generation.rounds import TYPE_WEIGHT_DEFAULT
 from app.persistence.models import CourseRow
 from app.persistence.repositories import CourseRepository
-from app.styles.library import get_library
+from app.styles.library import course_styles, get_library
+from app.subjects.profile import CODE_TYPES
 from app.web.routes.api.deps import CurrentUser, DbSession
 from app.web.routes.api.schemas import (
     ActivityEventOut,
     AssessmentCatalogResponse,
+    BlueprintGroupOut,
+    BlueprintOut,
     CapabilityOut,
     CourseCreate,
     CourseListResponse,
@@ -123,7 +131,81 @@ def assessment_catalog() -> AssessmentCatalogResponse:
             )
             for preset in catalog.SUBJECTS
         ],
+        blueprint_groups=_blueprint_groups(),
     )
+
+
+#: Headings of the blueprint catalog (ADR-086), in the order a new course shows them.
+BLUEPRINT_GROUPS: dict[str, tuple[str, str]] = {
+    "quick": ("Quick checks", "Fast to answer, marked instantly."),
+    "code": ("Code", "Marked by running the code."),
+    "maths": ("Numbers and maths", "Marked by checking the value or the formula."),
+    "visual": ("Diagrams, charts and tables", "Read a visual, then answer."),
+    "programmatic": ("Computed variants", "A program writes fresh copies with computed keys."),
+}
+
+
+def _blueprint_groups() -> list[BlueprintGroupOut]:
+    offerable = {blueprint.id for blueprint in offerable_blueprints()}
+    return [
+        BlueprintGroupOut(
+            id=group,
+            title=title,
+            hint=hint,
+            blueprints=[
+                BlueprintOut(
+                    id=bp.id,
+                    label=bp.label,
+                    group=bp.group,
+                    stimulus=bp.stimulus,
+                    response=bp.response,
+                    mode=bp.mode,
+                    when_to_use=bp.when_to_use,
+                    verified_by=bp.verified_by,
+                    offerable=bp.id in offerable,
+                )
+                for bp in BLUEPRINTS
+                if bp.group == group
+            ],
+        )
+        for group, (title, hint) in BLUEPRINT_GROUPS.items()
+    ]
+
+
+def _chosen_blueprints(
+    requested: list[str] | None, subject: str, question_types: list[str]
+) -> list[str]:
+    """The blueprints a new course enables; else the named ones, refusing an empty list or any
+    that is unknown or not offerable here.
+
+    None named: every offerable one, except the Python ``code`` group for a preset subject
+    that is not about code (physics, biology) and whose chosen types run none, so such a
+    course's generator and judges are never told about Python. A custom subject (how a new
+    CS course is made) and the code presets get every one.
+    """
+    offerable = [blueprint.id for blueprint in offerable_blueprints()]
+    if requested is None:
+        preset = catalog.SUBJECTS_BY_ID[subject]
+        runs_code = (
+            subject == "custom"
+            or "code" in preset.primary_groups
+            or any(type_id in CODE_TYPES for type_id in question_types)
+        )
+        return [
+            blueprint_id
+            for blueprint_id in offerable
+            if runs_code or BLUEPRINTS_BY_ID[blueprint_id].group != "code"
+        ]
+    chosen = list(dict.fromkeys(requested))
+    refused = [blueprint_id for blueprint_id in chosen if blueprint_id not in offerable]
+    if refused:
+        raise DomainRuleError(
+            "Some question blueprints cannot be used.",
+            detail=f"Not available: {', '.join(refused)}.",
+        )
+    if not chosen:
+        raise DomainRuleError("A course needs at least one question blueprint.")
+    return chosen
 
 
 def _chosen_types(body: CourseCreate) -> tuple[str, list[str]]:
@@ -155,9 +237,12 @@ def create_course(session: DbSession, user: CurrentUser, body: CourseCreate) -> 
     """Create an empty course owned by the professor creating it.
 
     The professor picks a subject and question types; the capabilities are worked out from the
-    types and stored with them (ADR-054).
+    types and stored with them (ADR-054). A new course enables every question blueprint this
+    install can offer (ADR-086), or the ``allowed_blueprints`` named; its styles are designed
+    on those.
     """
     subject, types = _chosen_types(body)
+    blueprints = _chosen_blueprints(body.allowed_blueprints, subject, types)
     course = CourseRepository(session).add(
         CourseRow(
             name=body.name,
@@ -166,6 +251,7 @@ def create_course(session: DbSession, user: CurrentUser, body: CourseCreate) -> 
             subject=subject,
             question_types=types,
             capabilities=catalog.capabilities_for(types),
+            allowed_blueprints=blueprints,
         )
     )
     session.commit()
@@ -183,15 +269,56 @@ def get_course(session: DbSession, user: CurrentUser, course_id: int) -> CourseO
 def update_course(
     session: DbSession, user: CurrentUser, course_id: int, body: CourseUpdate
 ) -> CourseOut:
-    """Rename a course, change its description, or change the question types it allows."""
+    """Rename a course, change its description, its subject, the question types it allows, or
+    whether its new questions may carry figures."""
+    return change_course(session, user.id, course_id, body)
+
+
+def change_course(
+    session: Session, owner_id: uuid.UUID, course_id: int, body: CourseUpdate
+) -> CourseOut:
+    """Apply a :class:`CourseUpdate` to a course the professor owns (the route and the agent).
+
+    Raises:
+        DomainRuleError: an unknown subject, a subject change once the course has questions or
+            styles of its own, or question types that cannot be used.
+    """
     repo = CourseRepository(session)
-    course = repo.get_owned(course_id, user.id)
+    course = repo.get_owned(course_id, owner_id)
     if body.name is not None and body.name.strip():
         course.name = body.name.strip()
     if body.description is not None:
         course.description = body.description.strip() or None
+    if body.subject is not None and body.subject != (course.subject or catalog.LEGACY_SUBJECT):
+        if body.subject not in catalog.SUBJECTS_BY_ID:
+            raise DomainRuleError(f"Unknown subject {body.subject!r}.")
+        questions = repo.content_counts().get(course_id, (0, 0, 0))[2]
+        if questions or course_styles(session, course_id):
+            raise DomainRuleError(
+                "The subject can only change before the course has questions or styles.",
+                detail="Questions, styles and what the judges learn are stored per subject.",
+            )
+        course.subject = body.subject
+        if body.question_types is None:
+            course.question_types = catalog.default_types_for(body.subject)
+            course.capabilities = catalog.capabilities_for(course.question_types)
     if body.question_types is not None:
         course.question_types = _offerable(body.question_types)
         course.capabilities = catalog.capabilities_for(course.question_types)
+    if body.figures_enabled is not None:
+        course.figures_enabled = body.figures_enabled
+    if body.question_type_weights is not None:
+        unknown = sorted(set(body.question_type_weights) - set(catalog.TYPES_BY_ID))
+        if unknown:
+            raise DomainRuleError(
+                "The question-type mix names unknown question types.",
+                detail=f"Unknown types: {', '.join(unknown)}.",
+            )
+        # Only off-middle values are stored, so the middle stays the default for new types.
+        course.question_type_weights = {
+            type_id: weight
+            for type_id, weight in body.question_type_weights.items()
+            if weight != TYPE_WEIGHT_DEFAULT
+        } or None
     session.commit()
     return CourseOut.from_row(course, repo.content_counts().get(course_id, (0, 0, 0)))

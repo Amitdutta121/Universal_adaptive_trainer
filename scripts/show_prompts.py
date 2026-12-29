@@ -12,7 +12,10 @@ No database, no LLM: every input below is a fixture.
 from __future__ import annotations
 
 import json
+import os
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -21,6 +24,7 @@ GOLDEN = ROOT / "tests" / "golden" / "python_prompts.json"
 
 sys.path.insert(0, str(ROOT))
 
+from app.config import Settings, get_settings  # noqa: E402
 from app.curriculum.drafting import DRAFT_SYSTEM_PROMPT, DraftBrief, draft_user_prompt  # noqa: E402
 from app.domain.enums import Difficulty, JudgeMetricId, QuestionType  # noqa: E402
 from app.evaluation import judge_learning  # noqa: E402
@@ -31,9 +35,10 @@ from app.evaluation.prompts import (  # noqa: E402
     build_user_prompt,
 )
 from app.generation import prompts as generation_prompts  # noqa: E402
-from app.generation.principles import COMMON_SYSTEM  # noqa: E402
+from app.generation.principles import common_system  # noqa: E402
 from app.generation.spec import QuestionSpec  # noqa: E402
 from app.memory import guidelines as memory_guidelines  # noqa: E402
+from app.subjects import PYTHON_PROFILE  # noqa: E402
 
 #: The seven types shipped before phase 2 -- the golden file covers exactly these.
 PYTHON_TYPES = (
@@ -71,11 +76,37 @@ _JUDGE_CONTEXT = JudgeContext(
 )
 
 
+@contextmanager
+def _shipped_executor_packages() -> Iterator[None]:
+    """Render with the default ``EXECUTOR_PACKAGES``, whatever this machine's ``.env`` says.
+
+    The generator prompt names the runner's packages, so a local ``.env`` (e.g. the longer
+    Piston list) would otherwise change the golden prompts.
+    """
+    default = ",".join(Settings.model_fields["executor_packages"].default)
+    previous = os.environ.get("EXECUTOR_PACKAGES")
+    os.environ["EXECUTOR_PACKAGES"] = default
+    get_settings.cache_clear()
+    try:
+        yield
+    finally:
+        if previous is None:
+            os.environ.pop("EXECUTOR_PACKAGES", None)
+        else:
+            os.environ["EXECUTOR_PACKAGES"] = previous
+        get_settings.cache_clear()
+
+
 def collect_prompts() -> dict[str, str]:
     """Name -> exact prompt text, for every prompt the app ships."""
+    with _shipped_executor_packages():
+        return _collect_prompts()
+
+
+def _collect_prompts() -> dict[str, str]:
     out: dict[str, str] = {}
     taxonomy = generation_prompts.render_taxonomy(_TAXONOMY)  # type: ignore[arg-type]
-    out["generation.system"] = COMMON_SYSTEM
+    out["generation.system"] = common_system(PYTHON_PROFILE)
     out["generation.classification"] = generation_prompts.CLASSIFICATION_INSTRUCTION
     out["generation.taxonomy"] = taxonomy
     for question_type in PYTHON_TYPES:

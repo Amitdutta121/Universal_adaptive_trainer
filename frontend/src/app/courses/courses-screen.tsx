@@ -14,8 +14,6 @@
  */
 
 import { LogOut, Plus, Settings } from "lucide-react";
-import type { Route } from "next";
-import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
 import { type PendingToggle, ToggleDialog } from "@/components/question-setup/toggle-dialog";
 import { QueryError } from "@/components/query-state";
@@ -37,13 +35,14 @@ import {
   useAssessmentCatalog,
   useCoursesOverview,
   useCurrentUser,
-  useLogout,
   useQuestionVisibility,
   useSetQuestionVisibility,
   useUpdateCourse,
 } from "@/lib/api/queries";
+import { useSignOut } from "@/lib/api/auth";
 import type { Schemas } from "@/lib/api/types";
 import { coursePath } from "@/lib/course";
+import { BASE_PATH } from "@/lib/env";
 import { SettingsDialog } from "../settings/settings-screen";
 import { NewCourseDialog } from "./new-course-dialog";
 import { GradingNote, TypeGroups } from "./question-type-picker";
@@ -56,14 +55,14 @@ type ActivityEvent = Schemas["ActivityEventOut"];
 const STEPS: Record<string, { label: string; action: string; path: string }> = {
   // The required steps of the dashboard checklist (`lib/course-setup.ts`), in the same order.
   materials: { label: "Content", action: "Add content", path: "/books" },
-  taxonomy: { label: "Curriculum", action: "Approve the curriculum", path: "/curriculum" },
+  taxonomy: { label: "Syllabus", action: "Approve the syllabus", path: "/curriculum" },
   questions: { label: "Question types", action: "Set up questions", path: "/questions" },
   review: { label: "Review", action: "Review questions", path: "/review" },
   share: { label: "Share", action: "Create the student link", path: "/dashboard" },
 };
 
 function openCourse(courseId: number, path = "/books") {
-  window.location.assign(coursePath(courseId, path));
+  window.location.assign(BASE_PATH + coursePath(courseId, path));
 }
 
 function plural(count: number, one: string, many = `${one}s`) {
@@ -306,8 +305,11 @@ export function CourseFormDialog({
   const [pending, setPending] = useState<(PendingToggle & { typeId: string }) | null>(null);
   const nameId = useId();
   const descriptionId = useId();
+  const figuresId = useId();
   const [name, setName] = useState(course.name);
   const [description, setDescription] = useState(course.description ?? "");
+  // Older rows may omit the flag; treat missing as on so the professor does not lose figures.
+  const [figuresEnabled, setFiguresEnabled] = useState(course.figures_enabled ?? true);
   const catalog = useAssessmentCatalog();
   const [types, setTypes] = useState<Set<string>>(() => new Set(course.question_types));
   const subject =
@@ -315,6 +317,7 @@ export function CourseFormDialog({
   const typesChanged =
     types.size !== course.question_types.length ||
     course.question_types.some((id) => !types.has(id));
+  const figuresChanged = figuresEnabled !== (course.figures_enabled ?? true);
 
   function applyType(id: string, on: boolean) {
     setTypes((previous) => {
@@ -365,6 +368,7 @@ export function CourseFormDialog({
       name: name.trim(),
       description: description.trim(),
       ...(typesChanged ? { question_types: [...types] } : {}),
+      ...(figuresChanged ? { figures_enabled: figuresEnabled } : {}),
     };
     const hide = [...hideTypes].filter((id) => !types.has(id));
     const show = [...showTypes].filter((id) => types.has(id));
@@ -444,6 +448,26 @@ export function CourseFormDialog({
             ) : null}
           </section>
 
+          <label
+            htmlFor={figuresId}
+            className="flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5"
+          >
+            <input
+              id={figuresId}
+              type="checkbox"
+              className="mt-0.5 size-4 accent-[var(--accent-solid)]"
+              checked={figuresEnabled}
+              onChange={(event) => setFiguresEnabled(event.target.checked)}
+            />
+            <span className="min-w-0 flex-1">
+              <span className="font-medium text-sm">Allow figure questions</span>
+              <span className="mt-0.5 block text-muted-foreground text-xs">
+                Diagrams, charts, and computed figures in generated questions. Existing figure
+                questions stay as they are.
+              </span>
+            </span>
+          </label>
+
           {mutation.error ? <QueryError error={mutation.error} /> : null}
 
           <DialogFooter>
@@ -473,24 +497,20 @@ export function CourseFormDialog({
 
 /** My courses has no sidebar, so the account and sign-out live in its header. */
 function SignOutButton() {
-  const router = useRouter();
   const currentUser = useCurrentUser();
-  const logout = useLogout();
-
-  const signOut = async () => {
-    await logout.mutateAsync();
-    router.push("/login" as Route);
-  };
+  const { visible: canSignOut, pending, signOut } = useSignOut();
 
   return (
     <>
       {currentUser.data?.email ? (
         <span className="text-muted-foreground text-sm">{currentUser.data.email}</span>
       ) : null}
-      <Button variant="outline" disabled={logout.isPending} onClick={() => void signOut()}>
-        <LogOut />
-        Sign out
-      </Button>
+      {canSignOut ? (
+        <Button variant="outline" disabled={pending} onClick={() => void signOut()}>
+          <LogOut />
+          Sign out
+        </Button>
+      ) : null}
     </>
   );
 }

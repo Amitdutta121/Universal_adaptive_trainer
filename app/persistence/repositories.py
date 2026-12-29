@@ -726,6 +726,7 @@ class QuestionRepository:
         chunk_id: str | None = None,
         run_id: str | None = None,
         course_id: int | None = None,
+        blueprint_ids: Collection[str] | None = None,
     ) -> list[QuestionRow]:
         """The newest questions, optionally narrowed to particular statuses.
 
@@ -758,6 +759,8 @@ class QuestionRepository:
             stmt = stmt.where(QuestionRow.curriculum_version_id == curriculum_version_id)
         if topic_ids is not None:
             stmt = stmt.where(QuestionRow.topic_id.in_(list(topic_ids)))
+        if blueprint_ids is not None:
+            stmt = stmt.where(QuestionRow.blueprint_id.in_(list(blueprint_ids)))
         if course_id is not None:
             stmt = stmt.where(questions_in_course(course_id))
         if run_id is not None:
@@ -1869,9 +1872,21 @@ class TrainingSessionRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
 
-    def create(self, *, student_id: int, set_version_id: int, rng_seed: int) -> TrainingSessionRow:
+    def create(
+        self,
+        *,
+        student_id: int,
+        set_version_id: int,
+        rng_seed: int,
+        focus_topic_id: int | None = None,
+        question_limit: int | None = None,
+    ) -> TrainingSessionRow:
         row = TrainingSessionRow(
-            student_id=student_id, set_version_id=set_version_id, rng_seed=rng_seed
+            student_id=student_id,
+            set_version_id=set_version_id,
+            rng_seed=rng_seed,
+            focus_topic_id=focus_topic_id,
+            question_limit=question_limit,
         )
         self._session.add(row)
         self._session.flush()

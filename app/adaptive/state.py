@@ -25,9 +25,11 @@ from __future__ import annotations
 
 from app.domain.mastery import (
     DEFAULT_BKT_PARAMETERS,
-    INITIAL_SUBTOPIC_WEAKNESS,
     MAX_SCORE,
+    MAX_SUBTOPIC_WEAKNESS,
+    MEDIUM_MASTERY_CEILING,
     MIN_SCORE,
+    TOPIC_ADVANCE_CEILING,
     BKTParameters,
 )
 
@@ -121,22 +123,35 @@ def update_weakness(weakness: float, score: float) -> float:
     keeps a small chance of being drawn again.
 
     Raises:
-        ValueError: if ``weakness`` is outside ``[0, INITIAL_SUBTOPIC_WEAKNESS]``
+        ValueError: if ``weakness`` is outside ``[0, MAX_SUBTOPIC_WEAKNESS]``
             or ``score`` is outside ``[0, 100]``.
     """
     _require_score(score)
-    if not 0.0 <= weakness <= INITIAL_SUBTOPIC_WEAKNESS:
-        raise ValueError(f"weakness must be within [0, {INITIAL_SUBTOPIC_WEAKNESS}]")
+    if not 0.0 <= weakness <= MAX_SUBTOPIC_WEAKNESS:
+        raise ValueError(f"weakness must be within [0, {MAX_SUBTOPIC_WEAKNESS}]")
 
     implied = 1.0 - score / MAX_SCORE
     moved = weakness + WEAKNESS_LEARNING_RATE * (implied - weakness)
-    return _clamp(moved, MIN_SUBTOPIC_WEAKNESS, INITIAL_SUBTOPIC_WEAKNESS)
+    return _clamp(moved, MIN_SUBTOPIC_WEAKNESS, MAX_SUBTOPIC_WEAKNESS)
+
+
+def hold_short_of_ceiling(before: float, after: float) -> float:
+    """Keep an answer given below the hard band from finishing the topic (ADR-094, ADR-099).
+
+    A topic retires at ``TOPIC_ADVANCE_CEILING``; it should do so only once the student has
+    answered at the hard level. With a low guess (a passing program), one right medium answer
+    could otherwise jump straight past the ceiling.
+    """
+    if before < MEDIUM_MASTERY_CEILING:
+        return min(after, TOPIC_ADVANCE_CEILING - 0.01)
+    return after
 
 
 __all__ = [
     "MIN_SUBTOPIC_WEAKNESS",
     "WEAKNESS_LEARNING_RATE",
     "evidence_posterior",
+    "hold_short_of_ceiling",
     "update_mastery",
     "update_weakness",
 ]

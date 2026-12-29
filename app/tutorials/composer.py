@@ -2,10 +2,9 @@
 
 How much guidance follows BKT mastery: a wrong answer or low mastery gets ``worked`` blocks
 (up to four), medium mastery ``faded`` (two), high mastery one ``cue`` -- and none once the
-topic is all but known. Which formats follow the moment's content: each block's recipe is
-ranked by how early its ``fits`` appear in the content kinds the caller names (a wrong code
-answer puts ``code`` first), and the picks go round the recipes so one recipe does not fill
-the card.
+topic is all but known. Only recipes written at that level are candidates; they are ordered by
+their outcome weight (Task 28), heaviest first, with a seeded tiebreak, and the picks go round
+the recipes so one recipe does not fill the card (ADR-083).
 
 Only approved blocks frozen with the student's question set are served (Task 25), and the
 choice is seeded: the same seed and state always give the same blocks. :func:`compose` is pure;
@@ -25,7 +24,7 @@ from sqlalchemy.orm import Session
 from app.domain.enums import GuidanceLevel, MasteryBand, TutorialBlockStatus
 from app.domain.mastery import mastery_band
 from app.persistence.models import TutorialBlockRow
-from app.tutorials.schema import ContentKind, TutorialRecipe
+from app.tutorials.schema import TutorialRecipe
 
 #: Above this mastery the student is shown nothing: the topic is all but known.
 NOTHING_ABOVE = 0.95
@@ -50,8 +49,6 @@ class ComposeState:
     mastery: float
     #: The answer just given; ``None`` before the first question (pre-teaching).
     last_correct: bool | None
-    #: What the moment is about, most relevant first; ranks recipes by their ``fits``.
-    content_kinds: Sequence[ContentKind]
     #: Same seed and state -> same blocks.
     seed: str
     #: ``recipe_id -> weight`` from per-recipe stats (Task 28); missing means 1.0, and a
@@ -71,12 +68,6 @@ def guidance_for(mastery: float, last_correct: bool | None) -> GuidanceLevel | N
     return None if mastery >= NOTHING_ABOVE else GuidanceLevel.CUE
 
 
-def fit_rank(recipe: TutorialRecipe, kinds: Sequence[ContentKind]) -> int:
-    """How early the recipe's ``fits`` come in ``kinds``; lower is a better fit."""
-    ranks = [list(kinds).index(kind) for kind in recipe.fits if kind in kinds]
-    return min(ranks, default=len(kinds))
-
-
 def compose(
     blocks: Sequence[TutorialBlockRow],
     recipes: Mapping[str, TutorialRecipe],
@@ -93,7 +84,7 @@ def compose(
     for candidate_level in _FALLBACK[level]:
         at_level = [b for b in usable if b.guidance_level == candidate_level]
         if at_level:
-            return _pick(at_level, recipes, state, shown)
+            return _pick(at_level, state, shown)
     return []
 
 
@@ -119,7 +110,6 @@ def _counts(blocks: Sequence[TutorialBlockRow]) -> dict[GuidanceLevel, int]:
 
 def _pick(
     blocks: Sequence[TutorialBlockRow],
-    recipes: Mapping[str, TutorialRecipe],
     state: ComposeState,
     count: int,
 ) -> list[TutorialBlockRow]:
@@ -129,16 +119,9 @@ def _pick(
         by_recipe[block.recipe_id].append(block)
     for group in by_recipe.values():
         rng.shuffle(group)
-    # Better fit first, then heavier weight; the seeded tiebreak keeps it deterministic.
+    # Heavier weight first; the seeded tiebreak keeps it deterministic.
     tiebreak = {recipe_id: rng.random() for recipe_id in sorted(by_recipe)}
-    order = sorted(
-        by_recipe,
-        key=lambda r: (
-            fit_rank(recipes[r], state.content_kinds),
-            -state.weights.get(r, 1.0),
-            tiebreak[r],
-        ),
-    )
+    order = sorted(by_recipe, key=lambda r: (-state.weights.get(r, 1.0), tiebreak[r]))
     picked: list[TutorialBlockRow] = []
     while len(picked) < count and any(by_recipe[r] for r in order):
         for recipe_id in order:
